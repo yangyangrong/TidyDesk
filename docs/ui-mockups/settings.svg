@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900"><rect width="1440" height="900" fill="#f4f7ff"/>
+<rect x="0" y="0" width="246" height="900" rx="0" fill="#172b4d" stroke="#172b4d"/>
+<rect x="0" y="0" width="246" height="58" fill="#142744"/>
+<text x="24" y="37" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="18" fill="#fff" font-weight="700">✦  TidyDesk</text>
+<text x="25" y="76" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="11" fill="#a9bddc" font-weight="400">轻办公工具箱</text>
+<text x="18" y="120" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#c6d4e7" font-weight="400">工作台</text>
+<text x="18" y="152" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#c6d4e7" font-weight="400">文件处理</text>
+<text x="24" y="184" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#c6d4e7" font-weight="400">批量重命名</text>
+<text x="24" y="216" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#c6d4e7" font-weight="400">文件分类整理</text>
+<text x="24" y="248" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#c6d4e7" font-weight="400">重复文件查找</text>
+<text x="18" y="280" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#c6d4e7" font-weight="400">图片工具</text>
+<text x="24" y="312" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#c6d4e7" font-weight="400">图片压缩</text>
+<text x="24" y="344" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#c6d4e7" font-weight="400">图片格式转换</text>
+<text x="18" y="376" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#c6d4e7" font-weight="400">PDF 工具</text>
+<text x="24" y="408" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#c6d4e7" font-weight="400">PDF 合并</text>
+<text x="24" y="440" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#c6d4e7" font-weight="400">PDF 拆分</text>
+<text x="18" y="472" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#c6d4e7" font-weight="400">表格与数据</text>
+<text x="24" y="504" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#c6d4e7" font-weight="400">Excel 合并</text>
+<text x="24" y="536" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#c6d4e7" font-weight="400">表格数据清洗</text>
+<text x="18" y="568" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#c6d4e7" font-weight="400">文本工具</text>
+<text x="24" y="600" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#c6d4e7" font-weight="400">文本去重</text>
+<text x="24" y="632" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#c6d4e7" font-weight="400">批量查找替换</text>
+<text x="18" y="664" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#c6d4e7" font-weight="400">任务记录</text>
+<rect x="10" y="678" width="226" height="34" rx="8" fill="#3478f6"/>
+<text x="18" y="696" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#fff" font-weight="600">设置</text>
+<text x="18" y="728" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#c6d4e7" font-weight="400">关于 TidyDesk</text>
+<text x="272" y="34" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#8996a8" font-weight="400">轻办公   ›   个人</text>
+<text x="1360" y="35" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="11" fill="#429272" font-weight="600">● 本地模式</text>
+<text x="272" y="92" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="27" fill="#23304a" font-weight="700">设置</text>
+<text x="272" y="123" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="13" fill="#8794a7" font-weight="400">让 TidyDesk 更贴合你的工作习惯</text>
+<rect x="272" y="154" width="228" height="550" rx="12" fill="#fff" stroke="#e3e9f2"/>
+<text x="296" y="193" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="13" fill="#3478f6" font-weight="650">外观</text>
+<text x="296" y="242" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="13" fill="#77869b" font-weight="400">隐私与安全</text>
+<text x="296" y="291" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="13" fill="#77869b" font-weight="400">数据与记录</text>
+<text x="296" y="340" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="13" fill="#77869b" font-weight="400">快捷键</text>
+<rect x="522" y="154" width="888" height="550" rx="12" fill="#fff" stroke="#e3e9f2"/>
+<text x="552" y="195" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="16" fill="#27354b" font-weight="650">主题外观</text>
+<text x="552" y="222" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#8a97a9" font-weight="400">选择应用的显示主题</text>
+<rect x="552" y="244" width="156" height="90" rx="8" fill="#eff4fb" stroke="#eff4fb"/>
+<text x="566" y="362" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#53647b" font-weight="600">浅色</text>
+<rect x="730" y="244" width="156" height="90" rx="8" fill="#25364d" stroke="#25364d"/>
+<text x="744" y="362" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#53647b" font-weight="600">深色</text>
+<rect x="908" y="244" width="156" height="90" rx="8" fill="#ccd7e6" stroke="#ccd7e6"/>
+<text x="922" y="362" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#53647b" font-weight="600">跟随系统</text>
+<text x="552" y="410" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="16" fill="#27354b" font-weight="650">文件处理</text>
+<text x="552" y="436" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="12" fill="#8a97a9" font-weight="400">批量操作时的默认行为</text>
+<text x="552" y="482" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="13" fill="#25334a" font-weight="400">默认输出到新文件夹</text>
+<text x="552" y="504" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="11" fill="#929daf" font-weight="400">保留原文件，避免误覆盖</text>
+<rect x="1348" y="468" width="34" height="19" rx="10" fill="#3478f6" stroke="#3478f6"/>
+<rect x="1366" y="473" width="11" height="11" rx="6" fill="#fff" stroke="#fff"/>
+<text x="552" y="554" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="13" fill="#25334a" font-weight="400">完成后保留任务记录</text>
+<text x="552" y="576" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="11" fill="#929daf" font-weight="400">仅保存文件名、状态和输出位置</text>
+<rect x="1348" y="540" width="34" height="19" rx="10" fill="#3478f6" stroke="#3478f6"/>
+<rect x="1366" y="545" width="11" height="11" rx="6" fill="#fff" stroke="#fff"/>
+<text x="552" y="628" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="16" fill="#27354b" font-weight="650">本地数据</text>
+<text x="552" y="662" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="13" fill="#25334a" font-weight="400">清除任务记录</text>
+<text x="552" y="684" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Noto Sans SC,sans-serif" font-size="11" fill="#929daf" font-weight="400">删除历史摘要，不会删除处理后的文件</text>
+</svg>
