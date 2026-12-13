@@ -1,6 +1,6 @@
 # TidyDesk 开发与打包手册
 
-本文说明如何从另一台全新 Mac 或 Windows 电脑还原 TidyDesk 项目、启动桌面调试窗口、构建本机安装包，以及通过 GitHub Actions 自动构建最新版安装包。
+本文说明如何从另一台全新 Mac 或 Windows 电脑还原 TidyDesk 项目、启动桌面调试窗口、构建本机安装包，以及通过 GitHub Actions 自动构建并发布 Windows/macOS 安装包。面向用户的安装包位于 GitHub Releases；Actions 页面里的临时 Artifacts 只用于构建检查和调试。
 
 ## 1. 项目做什么
 
@@ -121,29 +121,81 @@ Windows 的 MSI/WiX 构建必须在 Windows runner 上完成。NSIS 交叉构建
 - `src-tauri/tauri.conf.json`
 - `src-tauri/Cargo.toml` 与 `src-tauri/Cargo.lock`
 
-确保版本号一致（例如 `0.1.1`），提交后再创建 tag `v0.1.1`。版本 tag 与应用内部版本并不是同一个文件；两者要人为对应。
-
-## 7. Mac 推送，云端产出 Windows 与 Mac 安装包
-
-本项目 `.github/workflows/release.yml` 在推送 `v*` tag 时触发：
-
-- GitHub `macos-latest` runner 生成 `.app` 与 `.dmg`。
-- GitHub `windows-latest` runner 生成 NSIS `.exe` 与 `.msi`。
-- `tauri-apps/tauri-action` 把产物附加到 Draft Release。
-
-发布顺序：
+例如准备发布 `0.1.1` 时，在仓库根目录执行下面的命令更新 npm 的两个版本文件；然后把 Tauri 配置和 Cargo 清单里的版本也改成 `0.1.1`，最后让 Cargo 刷新锁文件：
 
 ```bash
-git add .
-git commit -m "chore: prepare TidyDesk release v0.1.1"
-git push origin main
-git tag v0.1.1
-git push origin v0.1.1
+npm version 0.1.1 --no-git-tag-version
+# 手动将 src-tauri/tauri.conf.json 的 "version" 改为 "0.1.1"
+# 手动将 src-tauri/Cargo.toml 的 package.version 改为 "0.1.1"
+cd src-tauri
+cargo check
+cd ..
 ```
 
-等仓库 **Actions** 页面两个平台 job 都成功后，进入 **Releases** 检查 Draft Release 中的安装文件，再点击 Publish。安装包即成为该版本的下载链接。Windows 的 `.exe` 只有 GitHub Windows runner 完成后才会出现；不能从 Mac 的 `target/` 目录里找到 Windows 产物。
+检查这几个文件里的版本号一致（tag 带 `v`，如 `v0.1.1`；程序版本不带 `v`）。提交代码之后再创建 tag。版本 tag 与应用内部版本不是同一个文件，两者要人为对应。已发布的版本号不要复用。
 
-GitHub Actions 自带短期 `GITHUB_TOKEN`，工作流只需 `contents: write` 权限，不需要把个人 PAT 写进代码。若组织策略限制创建 Release，需仓库管理员在 Settings → Actions → General 放开 workflow write permissions。
+## 7. 正式发布：推送版本 Tag，自动生成安装包
+
+本项目 `.github/workflows/release.yml` 仅在推送 `v*` 版本 tag 时触发，避免误从普通分支手动运行并创建错误版本。每个 tag 对应一个版本号，例如 `v0.1.1`。
+
+### 首次发布前检查
+
+- 确认 GitHub 仓库 Actions 已启用，workflow 文件在默认分支中。
+- 确认 `.github/workflows/release.yml` 有 `contents: write` 权限。工作流使用 GitHub 自动提供的 `GITHUB_TOKEN`，不需要个人账号密码或 PAT。
+- 目前的签名 Secrets 是可选配置：没配时可以用于早期测试，但 Windows 可能显示未知发布者提示，macOS 可能提示无法验证开发者。对外正式分发前再配置 Windows 代码签名，以及 Apple Developer ID 签名/公证凭据。
+- 首次发布之前确认版本号在 `package.json`、`package-lock.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 和 `src-tauri/Cargo.lock` 中一致。版本号写 `0.1.1`，tag 写 `v0.1.1`。
+
+### 每次发一个新版本
+
+以下示例发布 `0.1.1`。在 Mac 项目目录打开终端：
+
+1. 修改代码和版本号，并在本机至少完成一次桌面启动/构建检查。确认 README 与变更说明也已更新。
+2. 提交并推送代码到 `main`。Tag 必须指向已经推送的完整代码提交：
+
+   ```bash
+   git status
+   git add .
+   git commit -m "chore: release v0.1.1"
+   git push origin main
+   ```
+
+3. 给当前提交打版本 tag 并推送 tag：
+
+   ```bash
+   git tag v0.1.1
+   git push origin v0.1.1
+   ```
+
+4. 打开仓库 **Actions**，进入这次 `Build desktop installers` 运行。等待 macOS、Windows 两个 job 都成功。任何一个失败，都先打开失败 job 查看日志；此时不要发布草稿。
+5. 打开仓库 **Releases**。workflow 会创建一个 Draft Release，并把两个平台的构建文件上传到该版本的 **Assets**。检查版本、说明和文件后点击 **Publish release**。只有发布后，该版本才成为普通用户可见的正式下载版本。
+
+工作流在 GitHub 云端的构建矩阵是：
+
+- `macos-latest`：执行 `npm ci`，用 Tauri 构建 `.app` 和 `.dmg`。
+- `windows-latest`：执行 `npm ci`，用 Tauri 构建 NSIS `.exe` 和 `.msi`。
+- 两个平台运行在 GitHub 提供的云端 runner，不要求你在 Mac 上安装 Windows，也不要求先手动把安装包传到仓库。Windows `.exe` 只有 Windows runner 完成后才会出现。
+
+### 用户从哪里下载和安装
+
+发布后打开 [TidyDesk 最新正式版](https://github.com/yangyangrong/TidyDesk/releases/latest)，在页面的 **Assets** 中按操作系统选择：
+
+- Windows：下载文件名带 `setup.exe` 的 NSIS 安装程序，双击并按向导安装。MSI 可作为企业部署或偏好 MSI 的用户选择。
+- macOS：下载 `.dmg`，打开后把 `TidyDesk.app` 拖进 Applications（应用程序）。
+
+这个链接会指向最新的**已发布稳定版**。草稿版不会成为最新版；如果新版本还在构建或尚未点击 Publish，用户仍会看到上一个正式版。
+
+### “GitHub 下载最新版”是否等于应用内自动更新？
+
+不是。当前配置负责在 GitHub 上生成并发布安装包，用户通过 Releases 页面下载安装。它还没有实现应用内“检查更新/一键升级”。以后要在 TidyDesk 内提示更新，需要另外接入 Tauri updater、生成更新签名密钥、托管更新清单，并在 Windows/macOS 分别验证升级和签名流程。
+
+### 失败后如何处理
+
+- 一个 job 失败：在 Actions 里查看日志，修复后提交新代码并使用新的版本号/tag，例如 `v0.1.2`。不要把已发布版本号重复用于不同代码。
+- 构建成功但 Release 是 Draft：这是预期行为，检查 Assets 后手动点 Publish。
+- 需要重跑同一个 commit：可以在 Actions 对失败 job 选择 **Re-run failed jobs**；只有修复了代码时才创建新版本号。
+- 找不到 `.exe`/`.dmg`：先确认两个构建 job 都成功，再确认打开的是 **Releases → Draft/Published release → Assets**，不要只查看 Actions 的临时 Artifacts。
+
+GitHub Actions 自带 `GITHUB_TOKEN`，工作流只需 `contents: write` 权限，不需要把个人 PAT 写入代码。若仓库策略限制创建 Release，检查仓库 Settings → Actions → General 的 workflow 权限。
 
 ## 8. 代码签名与安装提示
 

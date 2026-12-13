@@ -10,7 +10,7 @@ TidyDesk 是面向个人办公与开发场景的 Windows + macOS 本地桌面工
 - 批量重命名：前缀、后缀、文本替换、序号命名、冲突提示、输出目录选择、进度和结果。
 - 任务记录与设置页面。
 - Vue 前端生产构建已通过；Tauri 桌面开发窗口已在本机编译启动。
-- GitHub Actions 发布流程已放入 `.github/workflows/release.yml`，推送版本 tag 后可以构建各平台安装包。
+- GitHub Actions 发布流程已放入 `.github/workflows/release.yml`：推送 `v*` 版本 tag 后，会在 GitHub 云端构建 Windows `.exe`/`.msi` 与 macOS `.dmg`，生成草稿 Release。审核并发布后，用户可从 [GitHub 最新正式版](https://github.com/yangyangrong/TidyDesk/releases/latest)下载安装。当前尚未实现应用内自动更新。
 
 ## 项目目录
 
@@ -125,4 +125,4 @@ Rust 有 Windows 交叉编译目标，但 Tauri 官方将 macOS/Linux 交叉编�
 
 关于图片/PDF/Excel 后台进程与 Python Sidecar 的明确设计和当前实现边界，见 [docs/TOOL_WORKER_ARCHITECTURE.md](docs/TOOL_WORKER_ARCHITECTURE.md)。
 
-更多逐步操作、常见错误和签名说明见 [docs/DEVELOPMENT_AND_RELEASE.md](docs/DEVELOPMENT_AND_RELEASE.md)。
+完整发版步骤、Windows/macOS 安装说明、Actions 失败排查和代码签名说明见 [docs/DEVELOPMENT_AND_RELEASE.md](docs/DEVELOPMENT_AND_RELEASE.md)。
