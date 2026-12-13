@@ -108,3 +108,7 @@ npm run tauri build    # 打安装包，产物在 src-tauri/target/release/bundl
 | Python Runner | ❌ 阶段五，目录已预留 |
 | 工作流引擎与编辑器 | ❌ 阶段五 |
 | 扩展中心 | ❌ 阶段六，目录已预留 |
+
+## 打包与发布
+
+本地打包用 `npm run tauri build`，产物在 `src-tauri/target/release/bundle/`。正式发版不要手动打包：推一个 `v*` tag 到 GitHub，云端会同时构建 Windows `.exe`/`.msi` 与 macOS `.dmg` 并生成草稿 Release。完整步骤、产物命名、签名说明与常见问题见 [RELEASE.md](RELEASE.md)。

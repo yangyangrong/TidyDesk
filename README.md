@@ -9,6 +9,7 @@ TidyDesk 是面向个人办公与开发场景的 Windows + macOS 本地桌面工
 - [产品需求文档](docs/PRD.md)
 - [技术设计文档](docs/TDD.md)
 - [开发说明](docs/DEVELOPMENT.md)（目录职责、新增工具流程、进度概览）
+- [打包与发布](docs/RELEASE.md)（推 tag 出 exe/dmg、发布 Release、常见问题）
 
 以上两份文档为当前版本的产品和技术依据。
 
@@ -166,6 +167,7 @@ Rust 有 Windows 交叉编译目标，但 Tauri 官方将 macOS/Linux 交叉编�
 - [产品需求文档](docs/PRD.md)：功能范围、页面、验收标准。
 - [技术设计文档](docs/TDD.md)：架构分层、工具注册、任务中心、数据库、Python 适配器、目录建议、阶段规划。
 - [开发说明](docs/DEVELOPMENT.md)：目录职责、结构约束、新增工具的固定流程、当前进度。
+- [打包与发布](docs/RELEASE.md)：推 tag 自动构建 Windows `.exe`/`.msi` 与 macOS `.dmg`，发布到 GitHub Releases 的完整步骤。
 - [python-runtime/README.md](python-runtime/README.md)：Python Runner 协议与安全边界。
 - [builtin-tools/README.md](builtin-tools/README.md)：内置工具分类与实现映射。
 - [extensions/README.md](extensions/README.md)：扩展结构与权限约束。
