@@ -34,6 +34,11 @@
       "msi",
       "dmg"
     ],
+    "resources": [
+      "models/modnet.onnx",
+      "libs/libonnxruntime.dylib",
+      "libs/onnxruntime.dll"
+    ],
     "category": "Productivity",
     "shortDescription": "本地办公工具箱",
     "icon": [

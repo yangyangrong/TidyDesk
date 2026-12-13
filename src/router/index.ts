@@ -12,9 +12,9 @@ export default createRouter({
       {path:'tool/image-compress',name:'tool-image-compress',component:()=>import('../views/ImageCompressView.vue')},
       {path:'tool/image-convert',name:'tool-image-convert',component:()=>import('../views/ImageConvertView.vue')},
       {path:'tool/image-watermark',name:'tool-image-watermark',component:()=>import('../views/WatermarkView.vue')},
+      {path:'tool/image-portrait-bg',name:'tool-image-portrait-bg',component:()=>import('../views/PortraitBgView.vue')},
       {path:'tool/:id',name:'tool',component:()=>import('../views/RenameView.vue')},
       {path:'tasks',name:'tasks',component:()=>import('../views/TasksView.vue')},
-      {path:'settings',name:'settings',component:()=>import('../views/SettingsView.vue')},
       {path:'about',name:'about',component:()=>import('../views/AboutView.vue')},
       {path:'coming/:id',name:'coming',component:()=>import('../views/ComingView.vue')}
     ]

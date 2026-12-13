@@ -5,6 +5,7 @@ mod organize;
 mod duplicates;
 mod pdf_merge;
 mod watermark;
+mod portrait_bg;
 use serde::{Deserialize, Serialize};
 use std::{fs, path::{Path, PathBuf}, time::Duration};
 use tauri::Emitter;
@@ -45,5 +46,59 @@ fn reveal_directory(path:String)->Result<(),String>{
  status.map(|_|()).map_err(|e|e.to_string())
 }
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
-pub fn run(){tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_fs::init()).invoke_handler(tauri::generate_handler![run_rename,reveal_directory,image_compress::probe_images,image_compress::estimate_compress,image_compress::compress_images,image_compress::cancel_task,image_convert::estimate_convert,image_convert::convert_images,organize::scan_organize,organize::preview_organize,organize::run_organize,duplicates::scan_duplicates,duplicates::quarantine_files,duplicates::restore_files,duplicates::export_duplicates_csv,pdf_merge::probe_pdfs,pdf_merge::merge_pdfs,pdf_merge::open_path,watermark::estimate_watermark,watermark::watermark_images]).run(tauri::generate_context!()).expect("error while running TidyDesk");}
+pub fn run(){
+ // 原生菜单：macOS 屏顶菜单栏的「TidyDesk → 设置…」(⌘,) 与侧栏齿轮共用同一个设置弹框
+ let builder=tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_fs::init()).invoke_handler(tauri::generate_handler![run_rename,reveal_directory,image_compress::probe_images,image_compress::estimate_compress,image_compress::compress_images,image_compress::cancel_task,image_convert::estimate_convert,image_convert::convert_images,organize::scan_organize,organize::preview_organize,organize::run_organize,duplicates::scan_duplicates,duplicates::quarantine_files,duplicates::restore_files,duplicates::export_duplicates_csv,pdf_merge::probe_pdfs,pdf_merge::merge_pdfs,pdf_merge::open_path,watermark::estimate_watermark,watermark::watermark_images,portrait_bg::estimate_portrait,portrait_bg::change_portrait_bg]);
+ #[cfg(desktop)]
+ let builder=builder.menu(|app| build_app_menu(app)).on_menu_event(|app,event|{
+  if event.id().0=="app-settings" { let _=app.emit("open-settings",()); }
+ });
+ builder.run(tauri::generate_context!()).expect("error while running TidyDesk");
+}
+
+#[cfg(desktop)]
+fn build_app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri::menu::Menu<R>> {
+ use tauri::menu::{Menu,MenuItem,PredefinedMenuItem,Submenu};
+ let settings=MenuItem::with_id(app,"app-settings","设置…",true,Some("CmdOrCtrl+,"))?;
+
+ #[cfg(target_os = "macos")]
+ let app_menu=Submenu::with_items(app,"TidyDesk",true,&[
+  &PredefinedMenuItem::about(app,None,None)?,
+  &PredefinedMenuItem::separator(app)?,
+  &settings,
+  &PredefinedMenuItem::separator(app)?,
+  &PredefinedMenuItem::services(app,None)?,
+  &PredefinedMenuItem::separator(app)?,
+  &PredefinedMenuItem::hide(app,None)?,
+  &PredefinedMenuItem::hide_others(app,None)?,
+  &PredefinedMenuItem::show_all(app,None)?,
+  &PredefinedMenuItem::separator(app)?,
+  &PredefinedMenuItem::quit(app,None)?,
+ ])?;
+ #[cfg(not(target_os = "macos"))]
+ let app_menu=Submenu::with_items(app,"TidyDesk",true,&[
+  &settings,
+  &PredefinedMenuItem::separator(app)?,
+  &PredefinedMenuItem::quit(app,None)?,
+ ])?;
+
+ let edit_menu=Submenu::with_items(app,"编辑",true,&[
+  &PredefinedMenuItem::undo(app,None)?,
+  &PredefinedMenuItem::redo(app,None)?,
+  &PredefinedMenuItem::separator(app)?,
+  &PredefinedMenuItem::cut(app,None)?,
+  &PredefinedMenuItem::copy(app,None)?,
+  &PredefinedMenuItem::paste(app,None)?,
+  &PredefinedMenuItem::select_all(app,None)?,
+ ])?;
+
+ let window_menu=Submenu::with_items(app,"窗口",true,&[
+  &PredefinedMenuItem::minimize(app,None)?,
+  &PredefinedMenuItem::maximize(app,None)?,
+  &PredefinedMenuItem::separator(app)?,
+  &PredefinedMenuItem::close_window(app,None)?,
+ ])?;
+
+ Menu::with_items(app,&[&app_menu,&edit_menu,&window_menu])
+}
 fn main(){run()}

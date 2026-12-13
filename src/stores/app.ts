@@ -1,14 +1,109 @@
-import { defineStore } from 'pinia'; import { computed, ref, watch } from 'vue'; import type { TaskRecord, ToolInfo } from '../types';
-export const toolsCatalog:ToolInfo[]=[
-{id:'rename',name:'批量重命名',category:'文件处理',description:'按规则批量整理文件名，保留原始文件',icon:'files',status:'ready',aliases:['改名','序号','前缀']},
-{id:'organize',name:'文件分类整理',category:'文件处理',description:'按类型和规则快速整理文件',icon:'folder',status:'ready',executor:'rust',aliases:['整理文件']},{id:'duplicates',name:'重复文件查找',category:'文件处理',description:'查找文件夹中的重复内容',icon:'copy',status:'ready',executor:'rust',aliases:['查重']},
-{id:'image-compress',name:'图片压缩',category:'图片工具',description:'批量压缩图片并控制输出质量',icon:'image',status:'ready',executor:'rust',aliases:['压缩图片']},{id:'image-convert',name:'图片格式转换',category:'图片工具',description:'在常用图片格式之间转换',icon:'images',status:'ready',executor:'rust',aliases:['图片转换']},{id:'image-watermark',name:'图片加水印',category:'图片工具',description:'给图片批量添加文字水印并控制样式',icon:'stamp',status:'ready',executor:'rust',aliases:['加水印','水印','图片水印']},
-{id:'pdf-merge',name:'PDF 合并',category:'PDF 工具',description:'将多个 PDF 合并为一个文件',icon:'file',status:'ready',executor:'rust',aliases:['合并PDF']},{id:'pdf-split',name:'PDF 拆分',category:'PDF 工具',description:'按页码拆分 PDF 文件',icon:'files',status:'coming',aliases:[]},
-{id:'excel-merge',name:'Excel 合并',category:'表格与数据',description:'合并多个工作簿或工作表',icon:'table',status:'coming',aliases:['表格合并']},{id:'csv-clean',name:'表格数据清洗',category:'表格与数据',description:'清理空行、重复项与格式',icon:'table',status:'coming',aliases:['CSV清洗']},
-{id:'text-dedupe',name:'文本去重',category:'文本工具',description:'快速去除重复行并整理文本',icon:'text',status:'coming',aliases:['去重']},{id:'text-replace',name:'批量查找替换',category:'文本工具',description:'在文本中批量查找和替换',icon:'text',status:'coming',aliases:[]}
+import { defineStore } from 'pinia';
+import { computed, ref, watch } from 'vue';
+import type { TaskRecord, ToolInfo } from '../types';
+import { tx } from '../i18n';
+
+/**
+ * 工具目录只存「稳定字段」，名称/描述/分类名由 i18n 字典提供。
+ * getter 里读 tx()，因此切换语言时模板与搜索会自动重算，无需额外刷新。
+ */
+interface ToolSeed {
+  id: string;
+  categoryKey: string;
+  icon: string;
+  status: 'ready' | 'coming';
+  executor?: 'rust' | 'python';
+  /** 搜索关键词：中英双语都保留，任何语言下都能搜到 */
+  aliases: string[];
+}
+
+const seeds: ToolSeed[] = [
+  { id: 'rename', categoryKey: 'file', icon: 'files', status: 'ready', aliases: ['改名', '序号', '前缀', 'rename', 'prefix', 'sequence'] },
+  { id: 'organize', categoryKey: 'file', icon: 'folder', status: 'ready', executor: 'rust', aliases: ['整理文件', 'organize', 'sort'] },
+  { id: 'duplicates', categoryKey: 'file', icon: 'copy', status: 'ready', executor: 'rust', aliases: ['查重', 'duplicate'] },
+  { id: 'image-compress', categoryKey: 'image', icon: 'image', status: 'ready', executor: 'rust', aliases: ['压缩图片', 'compress'] },
+  { id: 'image-convert', categoryKey: 'image', icon: 'images', status: 'ready', executor: 'rust', aliases: ['图片转换', 'convert'] },
+  { id: 'image-watermark', categoryKey: 'image', icon: 'stamp', status: 'ready', executor: 'rust', aliases: ['加水印', '水印', '图片水印', 'watermark'] },
+  { id: 'image-portrait-bg', categoryKey: 'image', icon: 'user', status: 'ready', executor: 'rust', aliases: ['证件照', '换背景', '证件照换底', 'portrait', 'id photo'] },
+  { id: 'pdf-merge', categoryKey: 'pdf', icon: 'file', status: 'ready', executor: 'rust', aliases: ['合并PDF', 'merge'] },
+  { id: 'pdf-split', categoryKey: 'pdf', icon: 'files', status: 'coming', aliases: ['拆分PDF', 'split'] },
+  { id: 'excel-merge', categoryKey: 'table', icon: 'table', status: 'coming', aliases: ['表格合并', 'excel'] },
+  { id: 'csv-clean', categoryKey: 'table', icon: 'table', status: 'coming', aliases: ['CSV清洗', 'csv'] },
+  { id: 'text-dedupe', categoryKey: 'text', icon: 'text', status: 'coming', aliases: ['去重', 'dedupe'] },
+  { id: 'text-replace', categoryKey: 'text', icon: 'text', status: 'coming', aliases: ['替换', 'replace'] }
 ];
-export const useAppStore=defineStore('app',()=>{const page=ref('home'),activeTool=ref('rename'),expanded=ref(''),query=ref(''),theme=ref(localStorage.getItem('tidydesk-theme')||'system'),running=ref(false),progress=ref({completed:0,total:0,current:''}),tasks=ref<TaskRecord[]>(JSON.parse(localStorage.getItem('tidydesk-tasks')||'[]'));
-watch(tasks,v=>localStorage.setItem('tidydesk-tasks',JSON.stringify(v)),{deep:true});function applyTheme(v:string){const effective=v==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):v;document.documentElement.dataset.theme=effective}applyTheme(theme.value);watch(theme,v=>{localStorage.setItem('tidydesk-theme',v);applyTheme(v)});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(theme.value==='system')applyTheme('system')});const filteredTools=computed(()=>toolsCatalog.filter(t=>(t.name+t.category+t.description+t.aliases.join('')).toLowerCase().includes(query.value.toLowerCase())));
-function openTool(id:string){const t=toolsCatalog.find(x=>x.id===id);if(!t)return;activeTool.value=id;expanded.value=t.category;page.value=t.status==='ready'?'tool':'coming';query.value=''}
-function navigate(p:string){page.value=p;query.value=''}
-return{page,activeTool,expanded,query,theme,running,progress,tasks,filteredTools,openTool,navigate};});
+
+export const toolsCatalog: ToolInfo[] = seeds.map(seed => ({
+  id: seed.id,
+  categoryKey: seed.categoryKey,
+  icon: seed.icon,
+  status: seed.status,
+  executor: seed.executor,
+  aliases: seed.aliases,
+  get name() {
+    return tx(`tools.${seed.id}.name`);
+  },
+  get description() {
+    return tx(`tools.${seed.id}.description`);
+  },
+  get category() {
+    return tx(`groups.${seed.categoryKey}`);
+  }
+}));
+
+/** 侧栏分组：key 与 toolsCatalog[].categoryKey 对应，标题走 groups.* 字典 */
+export const toolGroups = [
+  { key: 'file', icon: 'Files' },
+  { key: 'image', icon: 'Image' },
+  { key: 'pdf', icon: 'FileText' },
+  { key: 'table', icon: 'Table2' },
+  { key: 'text', icon: 'Type' },
+  { key: 'more', icon: 'Sparkles' }
+];
+
+export const useAppStore = defineStore('app', () => {
+  const page = ref('home'),
+    activeTool = ref('rename'),
+    expanded = ref(''),
+    query = ref(''),
+    theme = ref(localStorage.getItem('tidydesk-theme') || 'system'),
+    running = ref(false),
+    progress = ref({ completed: 0, total: 0, current: '' }),
+    tasks = ref<TaskRecord[]>(JSON.parse(localStorage.getItem('tidydesk-tasks') || '[]'));
+
+  watch(tasks, v => localStorage.setItem('tidydesk-tasks', JSON.stringify(v)), { deep: true });
+
+  function applyTheme(v: string) {
+    const effective = v === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : v;
+    document.documentElement.dataset.theme = effective;
+  }
+  applyTheme(theme.value);
+  watch(theme, v => {
+    localStorage.setItem('tidydesk-theme', v);
+    applyTheme(v);
+  });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (theme.value === 'system') applyTheme('system');
+  });
+
+  const filteredTools = computed(() =>
+    toolsCatalog.filter(tool =>
+      (tool.name + tool.category + tool.description + tool.aliases.join('')).toLowerCase().includes(query.value.toLowerCase())
+    )
+  );
+
+  function openTool(id: string) {
+    const tool = toolsCatalog.find(x => x.id === id);
+    if (!tool) return;
+    activeTool.value = id;
+    expanded.value = tool.categoryKey;
+    page.value = tool.status === 'ready' ? 'tool' : 'coming';
+    query.value = '';
+  }
+  function navigate(p: string) {
+    page.value = p;
+    query.value = '';
+  }
+
+  return { page, activeTool, expanded, query, theme, running, progress, tasks, filteredTools, openTool, navigate };
+});

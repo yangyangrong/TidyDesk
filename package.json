@@ -8,9 +8,9 @@
     "build": "vue-tsc -b && vite build",
     "tauri": "tauri",
     "dev:web": "vite --host 127.0.0.1",
-    "predev": "tauri icon src-tauri/icons/source.png",
-    "prebuild": "tauri icon src-tauri/icons/source.png",
-    "pretauri": "tauri icon src-tauri/icons/source.png"
+    "predev": "node scripts/ensure-icon.mjs",
+    "prebuild": "node scripts/ensure-icon.mjs",
+    "pretauri": "node scripts/ensure-icon.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.5.0",
@@ -19,6 +19,7 @@
     "lucide-vue-next": "^0.468.0",
     "pinia": "^2.3.0",
     "vue": "^3.5.13",
+    "vue-i18n": "^11.5.0",
     "vue-router": "^4.5.0"
   },
   "devDependencies": {

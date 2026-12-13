@@ -1,5 +1,134 @@
-<script setup lang="ts">import {computed,ref,watch} from 'vue';import {useRouter,useRoute} from 'vue-router';import {useAppStore,toolsCatalog} from '../stores/app';import {Home,Files,Image,FileText,Table2,Type,ChevronDown,ChevronRight,Clock3,Settings,Search,Sun,Moon,Command, X, Sparkles, CircleHelp, PanelLeftClose, PanelLeftOpen, WandSparkles, Copy, FolderOpen} from 'lucide-vue-next';
-const store=useAppStore(),router=useRouter(),route=useRoute(),searchOpen=ref(false),collapsed=ref(false);const icons:any={Home,Files,Image,FileText,Table2,Type};const groups=[{name:'文件处理',icon:'Files'},{name:'图片工具',icon:'Image'},{name:'PDF 工具',icon:'FileText'},{name:'表格与数据',icon:'Table2'},{name:'文本工具',icon:'Type'},{name:'更多工具',icon:'Sparkles'}];
-const selected=computed(()=>String(route.params.id||route.path.split('/').pop()||''));function toggle(name:string){store.expanded=store.expanded===name?'':name}function open(id:string){store.openTool(id);router.push(store.page==='tool'?`/tool/${id}`:`/coming/${id}`)}function nav(p:string){store.navigate(p);router.push(p==='home'?'/':p==='tasks'?'/tasks':p==='settings'?'/settings':'/about')}function doSearch(){searchOpen.value=true;setTimeout(()=>document.querySelector<HTMLInputElement>('#global-search')?.focus(),0)}function onKey(e:KeyboardEvent){if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();doSearch()}if(e.key==='Escape')searchOpen.value=false}window.addEventListener('keydown',onKey);watch(()=>route.path,()=>{if(route.path.startsWith('/tool/'))store.openTool(String(route.params.id||route.path.split('/').pop()||''));else if(route.name==='home')store.page='home';else if(route.name==='tasks')store.page='tasks';else if(route.name==='settings')store.page='settings';else if(route.name==='about')store.page='about';else if(route.name==='coming')store.page='coming'});
-function changeTheme(){store.theme=store.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=store.theme==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):store.theme}
-</script><template><div class="window" :class="{collapsed}"><aside class="sidebar"><div class="brand"><div class="brand-mark"><WandSparkles :size="20"/></div><div><b>TidyDesk</b><small>轻办公工具箱</small></div><button class="collapse" :title="collapsed?'展开侧栏':'收起侧栏'" :aria-label="collapsed?'展开侧栏':'收起侧栏'" @click="collapsed=!collapsed"><PanelLeftOpen v-if="collapsed" :size="16"/><PanelLeftClose v-else :size="16"/></button></div><button class="search-trigger" @click="doSearch"><Search :size="16"/><span>搜索工具</span><kbd>⌘ K</kbd></button><div class="nav-scroll"><button class="nav-item" :class="{active:store.page==='home'}" @click="nav('home')"><Home :size="17"/>首页</button><div class="nav-caption">工具箱</div><section v-for="g in groups" :key="g.name" class="nav-group"><button class="nav-item group" :class="{expanded:store.expanded===g.name}" @click="toggle(g.name)"><component :is="icons[g.icon]||Sparkles" :size="17"/><span>{{g.name}}</span><component :is="store.expanded===g.name?ChevronDown:ChevronRight" class="arrow" :size="15"/></button><div v-if="store.expanded===g.name" class="subnav"><button v-for="t in toolsCatalog.filter(t=>t.category===g.name)" :key="t.id" class="sub-item" :class="{selected:selected===t.id}" @click="open(t.id)"><span class="sub-dot"></span>{{t.name}}<span v-if="t.status==='coming'" class="soon-dot"></span></button><button v-if="!toolsCatalog.some(t=>t.category===g.name)" class="sub-item muted">更多工具即将推出</button></div></section><div class="nav-caption separated">个人</div><button class="nav-item" :class="{active:store.page==='tasks'}" @click="nav('tasks')"><Clock3 :size="17"/>任务记录<span v-if="store.tasks.length" class="nav-count">{{store.tasks.length}}</span></button></div><div class="sidebar-bottom"><button class="nav-item" :class="{active:store.page==='settings'}" @click="nav('settings')"><Settings :size="17"/>设置</button><div class="user-row"><div class="avatar">T</div><div><b>本地工作空间</b><small>个人版</small></div><button class="more">···</button></div></div></aside><main class="main"><header class="topbar" data-tauri-drag-region><div class="breadcrumbs"><span>轻办公</span><ChevronRight :size="14"/><b>{{store.page==='home'?'工作台':store.page==='tool'?(toolsCatalog.find(t=>t.id===selected)?.name||'工具'):store.page==='tasks'?'任务记录':store.page==='settings'?'设置':store.page==='about'?'关于':'工具'}}</b></div><div class="top-actions"><span class="local-pill"><span></span>本地模式</span><button class="icon-btn" title="帮助"><CircleHelp :size="17"/></button><button class="icon-btn" title="切换浅色/深色" @click="changeTheme"><Sun v-if="store.theme==='dark'" :size="17"/><Moon v-else :size="17"/></button></div></header><RouterView/></main><div v-if="searchOpen" class="search-shade" @click.self="searchOpen=false"><div class="search-modal"><div class="modal-search"><Search :size="19"/><input id="global-search" v-model="store.query" placeholder="搜索工具，例如：批量重命名、图片压缩…" @keydown.enter="store.filteredTools[0]&&open(store.filteredTools[0].id)"><kbd>ESC</kbd><button @click="searchOpen=false"><X :size="16"/></button></div><div class="search-results"><button v-for="t in store.filteredTools" :key="t.id" @click="open(t.id);searchOpen=false"><span class="result-icon"><component :is="icons[groups.find(g=>g.name===t.category)?.icon||'Files']||Files" :size="16"/></span><span><b>{{t.name}}</b><small>{{t.category}}　·　{{t.description}}</small></span><span class="result-enter">↵</span></button><div v-if="!store.filteredTools.length" class="no-results">没有找到匹配工具</div></div><footer><span>↑↓ 选择</span><span>↵ 打开</span><span>ESC 关闭</span><span class="powered"><Command :size="13"/> TidyDesk 搜索</span></footer></div></div></div></template>
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRouter, useRoute } from 'vue-router';
+import { useI18n } from 'vue-i18n';
+import { useAppStore, toolsCatalog, toolGroups } from '../stores/app';
+import { Home, Files, Image, FileText, Table2, Type, ChevronDown, ChevronRight, Clock3, Settings, Search, Sun, Moon, Command, X, Sparkles, CircleHelp, PanelLeftClose, PanelLeftOpen, WandSparkles } from 'lucide-vue-next';
+import SettingsDialog from '../components/SettingsDialog.vue';
+
+const store = useAppStore(), router = useRouter(), route = useRoute();
+const { t } = useI18n();
+const searchOpen = ref(false), collapsed = ref(false), settingsOpen = ref(false);
+const icons: any = { Home, Files, Image, FileText, Table2, Type };
+const groups = computed(() => toolGroups.map(g => ({ key: g.key, icon: g.icon, label: t(`groups.${g.key}`) })));
+const selected = computed(() => String(route.params.id || route.path.split('/').pop() || ''));
+const crumbLabel = computed(() => {
+  if (store.page === 'home') return t('topbar.home');
+  if (store.page === 'tool') return toolsCatalog.find(x => x.id === selected.value)?.name || t('topbar.tool');
+  if (store.page === 'tasks') return t('nav.tasks');
+  if (store.page === 'about') return t('topbar.about');
+  return t('topbar.tool');
+});
+
+function toggle(key: string) { store.expanded = store.expanded === key ? '' : key }
+function open(id: string) { store.openTool(id); router.push(store.page === 'tool' ? `/tool/${id}` : `/coming/${id}`) }
+function nav(p: 'home' | 'tasks' | 'about') { store.navigate(p); router.push(p === 'home' ? '/' : p === 'tasks' ? '/tasks' : '/about') }
+function doSearch() { searchOpen.value = true; setTimeout(() => document.querySelector<HTMLInputElement>('#global-search')?.focus(), 0) }
+function openSettings() { settingsOpen.value = true }
+
+function onKey(e: KeyboardEvent) {
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); doSearch() }
+  if (mod && e.key === ',') { e.preventDefault(); openSettings() }
+  if (e.key === 'Escape') { searchOpen.value = false; settingsOpen.value = false }
+}
+
+let unlisten: (() => void) | undefined;
+onMounted(async () => {
+  window.addEventListener('keydown', onKey);
+  // macOS 菜单栏「TidyDesk → 设置…」走原生菜单事件
+  if ('__TAURI_INTERNALS__' in window) {
+    try { const { listen } = await import('@tauri-apps/api/event'); unlisten = await listen('open-settings', () => openSettings()) } catch { }
+  }
+});
+onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); unlisten?.() });
+
+watch(() => route.path, () => {
+  if (route.path.startsWith('/tool/')) store.openTool(String(route.params.id || route.path.split('/').pop() || ''));
+  else if (route.name === 'home') store.page = 'home';
+  else if (route.name === 'tasks') store.page = 'tasks';
+  else if (route.name === 'about') store.page = 'about';
+  else if (route.name === 'coming') store.page = 'coming';
+});
+function changeTheme() {
+  store.theme = store.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = store.theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : store.theme;
+}
+</script>
+
+<template>
+  <div class="window" :class="{collapsed}">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark"><WandSparkles :size="20"/></div>
+        <div><b>{{ t('app.name') }}</b><small>{{ t('app.tagline') }}</small></div>
+        <button class="collapse" :title="collapsed ? t('nav.expand') : t('nav.collapse')" :aria-label="collapsed ? t('nav.expand') : t('nav.collapse')" @click="collapsed=!collapsed">
+          <PanelLeftOpen v-if="collapsed" :size="16"/><PanelLeftClose v-else :size="16"/>
+        </button>
+      </div>
+      <button class="search-trigger" @click="doSearch"><Search :size="16"/><span>{{ t('nav.searchTools') }}</span><kbd>⌘ K</kbd></button>
+      <div class="nav-scroll">
+        <button class="nav-item" :class="{active:store.page==='home'}" @click="nav('home')"><Home :size="17"/>{{ t('nav.home') }}</button>
+        <div class="nav-caption">{{ t('nav.toolbox') }}</div>
+        <section v-for="g in groups" :key="g.key" class="nav-group">
+          <button class="nav-item group" :class="{expanded:store.expanded===g.key}" @click="toggle(g.key)">
+            <component :is="icons[g.icon]||Sparkles" :size="17"/><span>{{ g.label }}</span>
+            <component :is="store.expanded===g.key?ChevronDown:ChevronRight" class="arrow" :size="15"/>
+          </button>
+          <div v-if="store.expanded===g.key" class="subnav">
+            <button v-for="tool in toolsCatalog.filter(x=>x.categoryKey===g.key)" :key="tool.id" class="sub-item" :class="{selected:selected===tool.id}" @click="open(tool.id)">
+              <span class="sub-dot"></span>{{ tool.name }}<span v-if="tool.status==='coming'" class="soon-dot"></span>
+            </button>
+            <button v-if="!toolsCatalog.some(x=>x.categoryKey===g.key)" class="sub-item muted">{{ t('nav.moreSoon') }}</button>
+          </div>
+        </section>
+        <div class="nav-caption separated">{{ t('nav.personal') }}</div>
+        <button class="nav-item" :class="{active:store.page==='tasks'}" @click="nav('tasks')"><Clock3 :size="17"/>{{ t('nav.tasks') }}<span v-if="store.tasks.length" class="nav-count">{{ store.tasks.length }}</span></button>
+      </div>
+      <div class="sidebar-bottom">
+        <div class="user-row">
+          <div class="avatar">T</div>
+          <div><b>{{ t('sidebar.workspace') }}</b><small>{{ t('sidebar.edition') }}</small></div>
+          <button class="more" :title="t('nav.settings')" :aria-label="t('nav.settings')" @click="openSettings"><Settings :size="16"/></button>
+        </div>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar" data-tauri-drag-region>
+        <div class="breadcrumbs">
+          <span>{{ t('topbar.root') }}</span><ChevronRight :size="14"/>
+          <b>{{ crumbLabel }}</b>
+        </div>
+        <div class="top-actions">
+          <span class="local-pill"><span></span>{{ t('topbar.localMode') }}</span>
+          <button class="icon-btn" :title="t('topbar.help')"><CircleHelp :size="17"/></button>
+          <button class="icon-btn" :title="t('topbar.switchTheme')" @click="changeTheme"><Sun v-if="store.theme==='dark'" :size="17"/><Moon v-else :size="17"/></button>
+        </div>
+      </header>
+      <RouterView/>
+    </main>
+    <div v-if="searchOpen" class="search-shade" @click.self="searchOpen=false">
+      <div class="search-modal">
+        <div class="modal-search">
+          <Search :size="19"/>
+          <input id="global-search" v-model="store.query" :placeholder="t('search.placeholder')" @keydown.enter="store.filteredTools[0]&&open(store.filteredTools[0].id)">
+          <kbd>ESC</kbd>
+          <button @click="searchOpen=false"><X :size="16"/></button>
+        </div>
+        <div class="search-results">
+          <button v-for="tool in store.filteredTools" :key="tool.id" @click="open(tool.id);searchOpen=false">
+            <span class="result-icon"><component :is="icons[toolGroups.find(g=>g.key===tool.categoryKey)?.icon||'Files']||Files" :size="16"/></span>
+            <span><b>{{ tool.name }}</b><small>{{ tool.category }}　·　{{ tool.description }}</small></span>
+            <span class="result-enter">↵</span>
+          </button>
+          <div v-if="!store.filteredTools.length" class="no-results">{{ t('search.noResults') }}</div>
+        </div>
+        <footer>
+          <span>{{ t('search.hintSelect') }}</span><span>{{ t('search.hintOpen') }}</span><span>{{ t('search.hintClose') }}</span>
+          <span class="powered"><Command :size="13"/> {{ t('search.poweredBy') }}</span>
+        </footer>
+      </div>
+    </div>
+    <SettingsDialog :open="settingsOpen" @close="settingsOpen=false"/>
+  </div>
+</template>

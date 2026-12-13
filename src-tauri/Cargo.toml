@@ -5,6 +5,12 @@ description = "TidyDesk local office toolbox"
 authors = ["TidyDesk"]
 edition = "2021"
 
+# ONNX 推理改用 ort（ONNX Runtime 预编译动态库，运行时加载）。
+# 关键收益：开发构建不再编译任何推理引擎代码。此前 tract-onnx 那 7 个
+# 巨型泛型 crate 要按 O3 现场编译，单个就要数分钟，是「加模型后一直编译」的主因。
+# load-dynamic：不链接、运行时 dlopen，库文件走 bundle resources，跨平台可控。
+# （项目里只保留 macOS 的 libs/libonnxruntime.dylib；Windows 需补同名 .dll）
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -22,3 +28,4 @@ sha2 = "0.10"
 lopdf = "0.32"
 ab_glyph = "0.2"
 imageproc = { version = "0.25", default-features = false }
+ort = { version = "2.0.0-rc.15", default-features = false, features = ["std", "api-31", "load-dynamic"] }

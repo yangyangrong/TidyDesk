@@ -26,19 +26,23 @@ export interface RenameRule {
 /** 工具目录中每个工具的稳定 ID（对应文档「菜单清单和执行器」）。 */
 export type ToolId =
   | 'home' | 'rename' | 'organize' | 'duplicates'
-  | 'image-compress' | 'image-convert' | 'image-watermark'
+  | 'image-compress' | 'image-convert' | 'image-watermark' | 'image-portrait-bg'
   | 'pdf-merge' | 'pdf-split'
   | 'excel-merge' | 'csv-clean'
   | 'text-dedupe' | 'text-replace'
-  | 'tasks' | 'settings' | 'about';
+  | 'tasks' | 'about';
 
 /** 第一版执行器：Rust 直接处理 / Python Sidecar 处理。 */
 export type ExecutorKind = 'rust' | 'python';
 
 export interface ToolInfo {
   id: string;
+  /** 当前语言下的工具名（由 i18n 字典提供，见 stores/app.ts） */
   name: string;
+  /** 当前语言下的分类名 */
   category: string;
+  /** 稳定的分类 key（如 file/image/pdf），用于分组匹配与持久化 */
+  categoryKey: string;
   description: string;
   icon: string;
   status: 'ready' | 'coming';
@@ -571,5 +575,49 @@ export interface WatermarkResult {
   failed: number;
   skipped: number;
   errors: WatermarkErrorItem[];
+  outputs: string[];
+}
+
+/* ============================ 证件照换背景 ============================ */
+
+export interface PortraitSettings {
+  /** 目标背景色 #RRGGBB。 */
+  background: string;
+  /** 颜色容差 0..100（越大抠掉越多）。 */
+  tolerance: number;
+  /** 边缘羽化半径 0..5。 */
+  feather: number;
+  /** 重新编码质量 1..100。 */
+  quality: number;
+  /** number：编号避免同名；skip：跳过同名。 */
+  conflict: 'number' | 'skip';
+}
+
+export interface PortraitEstimate {
+  bytes: number;
+  width: number;
+  height: number;
+  /** 换背景后的样例预览（data URL）。 */
+  preview: string;
+  /** 检测到的背景色 #RRGGBB。 */
+  detectedBg: string;
+  /** 被判定为背景的像素占比 0..1。 */
+  backgroundRatio: number;
+}
+
+export interface PortraitErrorItem {
+  file: string;
+  code: string;
+  message: string;
+}
+
+export interface PortraitResult {
+  taskId: string;
+  outputDir: string;
+  total: number;
+  succeeded: number;
+  failed: number;
+  skipped: number;
+  errors: PortraitErrorItem[];
   outputs: string[];
 }

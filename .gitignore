@@ -13,6 +13,8 @@ src-tauri/gen/
 outputs/
 work/
 *.tsbuildinfo
+*.miora
+src-tauri/icons/.source-hash
 
 .idea/
 
