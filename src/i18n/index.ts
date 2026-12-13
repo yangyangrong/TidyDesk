@@ -87,7 +87,8 @@ export function statusLabel(status: string): string {
     已完成: 'done',
     部分失败: 'partial',
     已取消: 'cancelled',
-    处理中: 'running'
+    处理中: 'running',
+    succeeded: 'done', partial: 'partial', cancelled: 'cancelled', running: 'running', pending: 'running', failed: 'partial'
   };
   return t(`status.${map[status] || 'done'}`);
 }

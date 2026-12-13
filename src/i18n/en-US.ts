@@ -46,6 +46,7 @@ export default {
     pdf: 'PDF',
     table: 'Tables',
     text: 'Text',
+    developer: 'Developer',
     more: 'More'
   },
 

@@ -46,6 +46,7 @@ export default {
     pdf: 'PDF 工具',
     table: '表格与数据',
     text: '文本工具',
+    developer: '开发辅助',
     more: '更多工具'
   },
 

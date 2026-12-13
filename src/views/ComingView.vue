@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { toolsCatalog } from '../stores/app';
+import { useAppStore } from '../stores/app';
 import { ArrowLeft, Sparkles } from 'lucide-vue-next';
 const route = useRoute(), router = useRouter();
 const { t } = useI18n();
-const tool = toolsCatalog.find(x => x.id === route.params.id);
+const store = useAppStore();
+const tool = computed(() => store.tools.find(x => x.id === route.params.id));
 </script>
 
 <template>

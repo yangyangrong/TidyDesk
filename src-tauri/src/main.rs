@@ -1,4 +1,7 @@
 mod contract;
+mod registry;
+mod storage;
+mod task;
 mod image_compress;
 mod image_convert;
 mod organize;
@@ -8,7 +11,7 @@ mod watermark;
 mod portrait_bg;
 use serde::{Deserialize, Serialize};
 use std::{fs, path::{Path, PathBuf}, time::Duration};
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase")]
@@ -48,7 +51,14 @@ fn reveal_directory(path:String)->Result<(),String>{
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run(){
  // 原生菜单：macOS 屏顶菜单栏的「TidyDesk → 设置…」(⌘,) 与侧栏齿轮共用同一个设置弹框
- let builder=tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_fs::init()).invoke_handler(tauri::generate_handler![run_rename,reveal_directory,image_compress::probe_images,image_compress::estimate_compress,image_compress::compress_images,image_compress::cancel_task,image_convert::estimate_convert,image_convert::convert_images,organize::scan_organize,organize::preview_organize,organize::run_organize,duplicates::scan_duplicates,duplicates::quarantine_files,duplicates::restore_files,duplicates::export_duplicates_csv,pdf_merge::probe_pdfs,pdf_merge::merge_pdfs,pdf_merge::open_path,watermark::estimate_watermark,watermark::watermark_images,portrait_bg::estimate_portrait,portrait_bg::change_portrait_bg]);
+ let builder=tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_fs::init())
+  .setup(|app| {
+   let db_path = app.path().app_data_dir()?.join("tidydesk.sqlite3");
+   let store = storage::TaskStore::open(&db_path).map_err(std::io::Error::other)?;
+   app.manage(store);
+   Ok(())
+  })
+  .invoke_handler(tauri::generate_handler![task::get_tool_registry,task::submit_task,task::cancel_managed_task,task::list_tasks,task::get_task,task::clear_tasks,run_rename,reveal_directory,image_compress::probe_images,image_compress::estimate_compress,image_compress::compress_images,image_compress::cancel_task,image_convert::estimate_convert,image_convert::convert_images,organize::scan_organize,organize::preview_organize,organize::run_organize,duplicates::scan_duplicates,duplicates::quarantine_files,duplicates::restore_files,duplicates::export_duplicates_csv,pdf_merge::probe_pdfs,pdf_merge::merge_pdfs,pdf_merge::open_path,watermark::estimate_watermark,watermark::watermark_images,portrait_bg::estimate_portrait,portrait_bg::change_portrait_bg]);
  #[cfg(desktop)]
  let builder=builder.menu(|app| build_app_menu(app)).on_menu_event(|app,event|{
   if event.id().0=="app-settings" { let _=app.emit("open-settings",()); }

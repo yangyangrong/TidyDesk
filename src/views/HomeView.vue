@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { useAppStore, toolsCatalog } from '../stores/app';
+import { computed } from 'vue';
+import { useAppStore } from '../stores/app';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { Files, Image, FileText, Table2, Type, ArrowUpRight, ArrowRight, Clock3, CheckCircle2, FolderOpen, Sparkles, ChevronRight, ShieldCheck } from 'lucide-vue-next';
@@ -9,7 +10,7 @@ const store = useAppStore(), router = useRouter();
 const { t } = useI18n();
 const icon: any = { Files, Image, FileText, Table2, Type };
 function open(id: string) { store.openTool(id); router.push(store.page === 'tool' ? `/tool/${id}` : `/coming/${id}`) }
-const popular = ['rename', 'image-compress', 'pdf-merge', 'excel-merge', 'text-dedupe', 'duplicates'].map(id => toolsCatalog.find(x => x.id === id)!);
+const popular = computed(() => ['rename', 'image-compress', 'pdf-merge', 'excel-merge', 'text-dedupe', 'duplicates'].map(id => store.tools.find(x => x.id === id)).filter((tool): tool is NonNullable<typeof tool> => Boolean(tool)));
 </script>
 
 <template>
@@ -65,7 +66,7 @@ const popular = ['rename', 'image-compress', 'pdf-merge', 'excel-merge', 'text-d
           <button v-for="task in store.tasks.slice(0,3)" :key="task.id" class="recent-row" @click="router.push('/tasks')">
             <span class="recent-task-icon"><Files :size="17"/></span>
             <span class="recent-info">
-              <b>{{ task.name }}</b>
+              <b>{{ store.tools.find(tool => tool.id === task.toolId)?.name || task.toolId }}</b>
               <small>{{ new Date(task.createdAt).toLocaleString() }} · {{ t('common.filesCount', { n: task.total }) }}</small>
             </span>
             <span class="task-state" :class="task.failed ? 'partial' : ''"><CheckCircle2 :size="14"/>{{ statusLabel(task.status) }}</span>

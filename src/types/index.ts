@@ -103,6 +103,7 @@ export type TaskItemStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 's
 
 /** 提交任务的统一入口参数（对应 Rust Host 的 submit_task）。 */
 export interface TaskRequest {
+  taskId?: string;
   toolId: string;
   inputs: string[];
   outputDir: string;
@@ -153,6 +154,8 @@ export interface TaskResult {
   status: TaskStatus;
   outputs: string[];
   failed: AppError[];
+  metrics?: Record<string, number>;
+  managed?: boolean;
 }
 
 /** 旧版任务记录：当前 TasksView 仍在用，Phase 3 迁移到 Task 后移除。 */

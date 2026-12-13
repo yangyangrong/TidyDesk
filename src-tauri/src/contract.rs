@@ -80,6 +80,8 @@ pub struct AppError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskRequest {
+    #[serde(default)]
+    pub task_id: Option<String>,
     pub tool_id: String,
     pub inputs: Vec<String>,
     pub output_dir: String,

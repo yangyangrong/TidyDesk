@@ -7,7 +7,7 @@ import {
   ChevronRight, Info, FolderOpen, Files, ArrowRight, Check, AlertTriangle, ShieldCheck,
   Play, LoaderCircle, CheckCircle2, ExternalLink, Plus, Minus, RotateCcw, FileText,
 } from 'lucide-vue-next';
-import { TAURI_EVENTS, type OrganizeCustomRule, type OrganizePreview, type OrganizeResult, type OrganizeSettings, type ScanResult, type ScannedFile, type TaskRecord } from '../types';
+import { TAURI_EVENTS, type OrganizeCustomRule, type OrganizePreview, type OrganizeResult, type OrganizeSettings, type ScanResult, type ScannedFile, type TaskRequest, type Task, type TaskResult } from '../types';
 import { useAppStore } from '../stores/app';
 
 const store = useAppStore();
@@ -118,35 +118,26 @@ function fmtSize(n: number) {
 async function startTask() {
   if (!ready.value || !outputDir.value) return;
   if (!confirm(`将把 ${preview.value!.total} 个文件按分类复制到：\n${outputDir.value}\n\n源文件保持不变。继续吗？`)) return;
-  busy.value = true;
-  done.value = false;
-  store.running = true;
+  busy.value = true; done.value = false; store.running = true;
   store.progress = { completed: 0, total: preview.value!.total, current: '' };
   try {
-    unlisten = await listen<any>(TAURI_EVENTS.TASK_PROGRESS, e => {
-      store.progress = { completed: e.payload.completed, total: e.payload.total, current: e.payload.current };
+    const req: TaskRequest = { toolId: 'organize', inputs: files.value.map(file => file.path), outputDir: outputDir.value, options: { settings: settings() } };
+    const accepted = await invoke<Task>('submit_task', { req });
+    unlisten = await listen<TaskResult>(TAURI_EVENTS.TASK_RESULT, event => {
+      if (event.payload.taskId !== accepted.id || !(event.payload as any).managed) return;
+      void invoke<{ task: Task } | null>('get_task', { taskId: accepted.id }).then(detail => {
+        const task = detail?.task;
+        result.value = { taskId: accepted.id, outputDir: outputDir.value, total: task?.total ?? accepted.total, succeeded: task?.succeeded ?? 0, failed: task?.failed ?? event.payload.failed.length, skipped: task?.skipped ?? 0, errors: event.payload.failed.map(e => ({ code: e.code, file: e.file || '', message: e.message })), reportPath: '' };
+      });
+      done.value = true; busy.value = false; store.running = false;
+      notice.value = `整理任务已结束：${event.payload.status}`;
+      void store.refreshTasks();
+      unlisten?.(); unlisten = undefined;
     });
-    const res = await invoke<OrganizeResult>('run_organize', { req: { files: files.value, settings: settings(), outputDir: outputDir.value } });
-    result.value = res;
-    done.value = true;
-    const record: TaskRecord = {
-      id: res.taskId,
-      name: '文件分类整理',
-      createdAt: new Date().toISOString(),
-      status: res.failed ? (res.succeeded ? '部分失败' : '部分失败') : '已完成',
-      total: res.total,
-      succeeded: res.succeeded,
-      failed: res.failed,
-      outputDir: res.outputDir,
-    };
-    store.tasks.unshift(record);
-    notice.value = `整理完成：成功 ${res.succeeded} 个，失败 ${res.failed} 个，跳过 ${res.skipped} 个。`;
+    await store.refreshTasks();
+    notice.value = '任务已提交，正在执行。';
   } catch (e) {
-    notice.value = '任务未能完成：' + String(e);
-  } finally {
-    busy.value = false;
-    store.running = false;
-    unlisten?.();
+    notice.value = '任务未能完成：' + String(e); busy.value = false; store.running = false;
   }
 }
 function clear() {

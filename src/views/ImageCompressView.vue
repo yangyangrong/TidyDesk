@@ -14,6 +14,9 @@ import {
   type CompressResult,
   type CompressSettings,
   type ImageProbe,
+  type TaskRequest,
+  type Task,
+  type TaskResult,
 } from '../types';
 
 const items = ref<ImageProbe[]>([]);
@@ -148,16 +151,18 @@ async function run() {
     };
   });
   try {
-    const r = await invoke<CompressResult>('compress_images', {
-      req: {
-        files: items.value.map((i) => i.path),
-        outputDir: outputDir.value,
-        taskId: currentTaskId,
-        ...settings.value,
-      },
+    let resolveResult!: (result: TaskResult) => void;
+    const resultPromise = new Promise<TaskResult>(resolve => { resolveResult = resolve; });
+    unlisten = await listen<TaskResult>(TAURI_EVENTS.TASK_RESULT, event => {
+      if (event.payload.taskId === currentTaskId && (event.payload as any).managed) { resolveResult(event.payload); unlisten?.(); unlisten = null; }
     });
-    result.value = r;
-    errors.value = r.errors;
+    const req: TaskRequest = { toolId: 'image-compress', inputs: items.value.map(i => i.path), outputDir: outputDir.value, options: { ...settings.value }, taskId: currentTaskId };
+    await invoke<Task>('submit_task', { req });
+    const eventResult = await resultPromise;
+    const detail = await invoke<{ task: Task } | null>('get_task', { taskId: currentTaskId });
+    const failed = eventResult.failed.map(e => ({ file: e.file || '', code: e.code, message: e.message }));
+    result.value = { taskId: currentTaskId, outputDir: outputDir.value, total: detail?.task.total ?? items.value.length, succeeded: detail?.task.succeeded ?? 0, failed: detail?.task.failed ?? failed.length, skipped: detail?.task.skipped ?? 0, savedBytes: eventResult.metrics?.savedBytes ?? 0, errors: failed, outputs: eventResult.outputs };
+    errors.value = failed;
   } catch (e) {
     errors.value = [{ file: '', code: 'UNKNOWN', message: String(e) }];
   } finally {
@@ -171,7 +176,7 @@ async function run() {
 }
 
 async function cancel() {
-  if (currentTaskId) await invoke('cancel_task', { taskId: currentTaskId });
+  if (currentTaskId) await invoke('cancel_managed_task', { taskId: currentTaskId });
 }
 
 onBeforeUnmount(() => {

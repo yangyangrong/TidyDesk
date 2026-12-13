@@ -1,65 +1,12 @@
 import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
-import type { TaskRecord, ToolInfo } from '../types';
+import { invoke } from '@tauri-apps/api/core';
+import type { Task, ToolInfo } from '../types';
 import { tx } from '../i18n';
 
-/**
- * 工具目录只存「稳定字段」，名称/描述/分类名由 i18n 字典提供。
- * getter 里读 tx()，因此切换语言时模板与搜索会自动重算，无需额外刷新。
- */
-interface ToolSeed {
-  id: string;
-  categoryKey: string;
-  icon: string;
-  status: 'ready' | 'coming';
-  executor?: 'rust' | 'python';
-  /** 搜索关键词：中英双语都保留，任何语言下都能搜到 */
-  aliases: string[];
-}
-
-const seeds: ToolSeed[] = [
-  { id: 'rename', categoryKey: 'file', icon: 'files', status: 'ready', aliases: ['改名', '序号', '前缀', 'rename', 'prefix', 'sequence'] },
-  { id: 'organize', categoryKey: 'file', icon: 'folder', status: 'ready', executor: 'rust', aliases: ['整理文件', 'organize', 'sort'] },
-  { id: 'duplicates', categoryKey: 'file', icon: 'copy', status: 'ready', executor: 'rust', aliases: ['查重', 'duplicate'] },
-  { id: 'image-compress', categoryKey: 'image', icon: 'image', status: 'ready', executor: 'rust', aliases: ['压缩图片', 'compress'] },
-  { id: 'image-convert', categoryKey: 'image', icon: 'images', status: 'ready', executor: 'rust', aliases: ['图片转换', 'convert'] },
-  { id: 'image-watermark', categoryKey: 'image', icon: 'stamp', status: 'ready', executor: 'rust', aliases: ['加水印', '水印', '图片水印', 'watermark'] },
-  { id: 'image-portrait-bg', categoryKey: 'image', icon: 'user', status: 'ready', executor: 'rust', aliases: ['证件照', '换背景', '证件照换底', 'portrait', 'id photo'] },
-  { id: 'pdf-merge', categoryKey: 'pdf', icon: 'file', status: 'ready', executor: 'rust', aliases: ['合并PDF', 'merge'] },
-  { id: 'pdf-split', categoryKey: 'pdf', icon: 'files', status: 'coming', aliases: ['拆分PDF', 'split'] },
-  { id: 'excel-merge', categoryKey: 'table', icon: 'table', status: 'coming', aliases: ['表格合并', 'excel'] },
-  { id: 'csv-clean', categoryKey: 'table', icon: 'table', status: 'coming', aliases: ['CSV清洗', 'csv'] },
-  { id: 'text-dedupe', categoryKey: 'text', icon: 'text', status: 'coming', aliases: ['去重', 'dedupe'] },
-  { id: 'text-replace', categoryKey: 'text', icon: 'text', status: 'coming', aliases: ['替换', 'replace'] }
-];
-
-export const toolsCatalog: ToolInfo[] = seeds.map(seed => ({
-  id: seed.id,
-  categoryKey: seed.categoryKey,
-  icon: seed.icon,
-  status: seed.status,
-  executor: seed.executor,
-  aliases: seed.aliases,
-  get name() {
-    return tx(`tools.${seed.id}.name`);
-  },
-  get description() {
-    return tx(`tools.${seed.id}.description`);
-  },
-  get category() {
-    return tx(`groups.${seed.categoryKey}`);
-  }
-}));
-
-/** 侧栏分组：key 与 toolsCatalog[].categoryKey 对应，标题走 groups.* 字典 */
-export const toolGroups = [
-  { key: 'file', icon: 'Files' },
-  { key: 'image', icon: 'Image' },
-  { key: 'pdf', icon: 'FileText' },
-  { key: 'table', icon: 'Table2' },
-  { key: 'text', icon: 'Type' },
-  { key: 'more', icon: 'Sparkles' }
-];
+interface RegistryTool { id: string; nameKey: string; descriptionKey: string; categoryKey: string; executor: string; enabled: boolean; aliases: string[] }
+interface RegistryCategory { id: string; nameKey: string; icon: string; order: number }
+const iconByTool: Record<string, string> = { rename: 'files', organize: 'folder', duplicates: 'copy', 'image-compress': 'image', 'image-convert': 'images', 'image-watermark': 'stamp', 'image-portrait-bg': 'user', 'pdf-merge': 'file', 'pdf-split': 'files', 'excel-merge': 'table', 'csv-clean': 'table', 'text-dedupe': 'text', 'text-replace': 'text' };
 
 export const useAppStore = defineStore('app', () => {
   const page = ref('home'),
@@ -69,9 +16,26 @@ export const useAppStore = defineStore('app', () => {
     theme = ref(localStorage.getItem('tidydesk-theme') || 'system'),
     running = ref(false),
     progress = ref({ completed: 0, total: 0, current: '' }),
-    tasks = ref<TaskRecord[]>(JSON.parse(localStorage.getItem('tidydesk-tasks') || '[]'));
+    tasks = ref<Task[]>([]),
+    tools = ref<ToolInfo[]>([]),
+    categories = ref<RegistryCategory[]>([]);
 
-  watch(tasks, v => localStorage.setItem('tidydesk-tasks', JSON.stringify(v)), { deep: true });
+  async function loadRegistry() {
+    if (!('__TAURI_INTERNALS__' in window)) return;
+    try {
+      const snapshot = await invoke<{ tools: RegistryTool[]; categories: RegistryCategory[] }>('get_tool_registry');
+      categories.value = snapshot.categories;
+      tools.value = snapshot.tools.map(item => ({
+        id: item.id, categoryKey: item.categoryKey, icon: iconByTool[item.id] || 'files',
+        status: item.enabled ? 'ready' : 'coming', executor: item.executor as 'rust' | 'python', aliases: item.aliases,
+        name: tx(item.nameKey), description: tx(item.descriptionKey), category: tx(`groups.${item.categoryKey}`)
+      }));
+    } catch (error) { console.error('无法读取工具注册表', error); }
+  }
+  async function refreshTasks() {
+    if (!('__TAURI_INTERNALS__' in window)) return;
+    try { tasks.value = await invoke<Task[]>('list_tasks', { limit: 100 }); } catch (error) { console.error('无法读取任务记录', error); }
+  }
 
   function applyTheme(v: string) {
     const effective = v === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : v;
@@ -87,13 +51,13 @@ export const useAppStore = defineStore('app', () => {
   });
 
   const filteredTools = computed(() =>
-    toolsCatalog.filter(tool =>
+    tools.value.filter(tool =>
       (tool.name + tool.category + tool.description + tool.aliases.join('')).toLowerCase().includes(query.value.toLowerCase())
     )
   );
 
   function openTool(id: string) {
-    const tool = toolsCatalog.find(x => x.id === id);
+    const tool = tools.value.find(x => x.id === id);
     if (!tool) return;
     activeTool.value = id;
     expanded.value = tool.categoryKey;
@@ -105,5 +69,7 @@ export const useAppStore = defineStore('app', () => {
     query.value = '';
   }
 
-  return { page, activeTool, expanded, query, theme, running, progress, tasks, filteredTools, openTool, navigate };
+  void loadRegistry();
+  void refreshTasks();
+  return { page, activeTool, expanded, query, theme, running, progress, tasks, tools, categories, filteredTools, openTool, navigate, refreshTasks, loadRegistry };
 });

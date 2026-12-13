@@ -6,6 +6,10 @@ export default createRouter({
     component:()=>import('../views/ShellView.vue'),
     children:[
       {path:'',name:'home',component:()=>import('../views/HomeView.vue')},
+      {path:'tools',name:'tools',component:()=>import('../views/ToolCenterView.vue')},
+      {path:'workflows',name:'workflows',component:()=>import('../views/PlatformView.vue')},
+      {path:'my-tools',name:'my-tools',component:()=>import('../views/PlatformView.vue')},
+      {path:'extensions',name:'extensions',component:()=>import('../views/PlatformView.vue')},
       {path:'tool/organize',name:'tool-organize',component:()=>import('../views/OrganizeView.vue')},
       {path:'tool/duplicates',name:'tool-duplicates',component:()=>import('../views/DuplicatesView.vue')},
       {path:'tool/pdf-merge',name:'tool-pdf-merge',component:()=>import('../views/PdfMergeView.vue')},

@@ -1,13 +1,29 @@
 <script setup lang="ts">
 import { useAppStore } from '../stores/app';
 import { useI18n } from 'vue-i18n';
-import { Clock3, CheckCircle2, FolderOpen, Trash2, Files, Inbox } from 'lucide-vue-next';
+import { Clock3, CheckCircle2, FolderOpen, Trash2, Files, Inbox, XCircle, ChevronDown } from 'lucide-vue-next';
 import { invoke } from '@tauri-apps/api/core';
 import { statusLabel } from '../i18n';
+import { onMounted, ref } from 'vue';
+import type { TaskItem } from '../types';
 
 const store = useAppStore();
 const { t } = useI18n();
-function clear() { if (confirm(t('tasks.clearConfirm'))) store.tasks = [] }
+async function clear() { if (confirm(t('tasks.clearConfirm'))) { await invoke('clear_tasks'); await store.refreshTasks(); } }
+const selected = ref<string | null>(null);
+const details = ref<TaskItem[]>([]);
+const detailError = ref('');
+async function toggleDetails(id: string) {
+  if (selected.value === id) { selected.value = null; return; }
+  selected.value = id; detailError.value = '';
+  try { const result = await invoke<{items: TaskItem[]}>('get_task', { taskId: id }); details.value = result?.items ?? []; }
+  catch (error) { details.value = []; detailError.value = String(error); }
+}
+async function cancel(id: string) {
+  try { await invoke('cancel_managed_task', { taskId: id }); await store.refreshTasks(); }
+  catch (error) { detailError.value = String(error); }
+}
+onMounted(() => store.refreshTasks());
 </script>
 
 <template>
@@ -33,10 +49,11 @@ function clear() { if (confirm(t('tasks.clearConfirm'))) store.tasks = [] }
         <p>{{ t('tasks.emptyDesc') }}</p>
       </div>
       <div v-else class="history-list">
-        <article v-for="task in store.tasks" :key="task.id" class="history-row">
+        <article v-for="task in store.tasks" :key="task.id" class="history-entry">
+        <div class="history-row">
           <div class="history-file-icon"><Files :size="19"/></div>
           <div class="history-main">
-            <b>{{ task.name }}</b>
+            <b>{{ store.tools.find(tool => tool.id === task.toolId)?.name || task.toolId }}</b>
             <small>{{ new Date(task.createdAt).toLocaleString() }}　·　{{ t('common.filesCount', { n: task.total }) }}</small>
           </div>
           <span class="history-result">
@@ -45,6 +62,16 @@ function clear() { if (confirm(t('tasks.clearConfirm'))) store.tasks = [] }
           </span>
           <button class="history-output" @click="invoke('reveal_directory',{path:task.outputDir})"><FolderOpen :size="15"/>{{ t('tasks.openOutput') }}</button>
           <span class="history-status">{{ statusLabel(task.status) }}</span>
+          <button class="history-output" @click="toggleDetails(task.id)"><ChevronDown :size="15"/>详情</button>
+          <button v-if="task.status==='pending'||task.status==='running'" class="history-output" @click="cancel(task.id)"><XCircle :size="15"/>取消</button>
+        </div>
+        <div v-if="selected===task.id" class="task-detail-list">
+          <p v-if="detailError">{{ detailError }}</p>
+          <p v-else-if="!details.length">暂无逐项记录</p>
+          <div v-for="item in details" :key="item.taskId+item.inputName" class="task-detail-row">
+            <span>{{ item.inputName }}</span><b>{{ item.status }}</b><small v-if="item.message">{{ item.message }}</small>
+          </div>
+        </div>
         </article>
       </div>
     </div>
