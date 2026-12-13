@@ -126,3 +126,7 @@ Rust 有 Windows 交叉编译目标，但 Tauri 官方将 macOS/Linux 交叉编�
 关于图片/PDF/Excel 后台进程与 Python Sidecar 的明确设计和当前实现边界，见 [docs/TOOL_WORKER_ARCHITECTURE.md](docs/TOOL_WORKER_ARCHITECTURE.md)。
 
 完整发版步骤、Windows/macOS 安装说明、Actions 失败排查和代码签名说明见 [docs/DEVELOPMENT_AND_RELEASE.md](docs/DEVELOPMENT_AND_RELEASE.md)。
+
+给第一次发版使用的图形界面步骤见 [docs/GITHUB_RELEASE_GUIDE_BEGINNER.md](docs/GITHUB_RELEASE_GUIDE_BEGINNER.md)。
+
+产品需求、UI 交互、Rust/Python Sidecar 架构和可并行开发任务见 [docs/PRODUCT_EXECUTION_BLUEPRINT.md](docs/PRODUCT_EXECUTION_BLUEPRINT.md)。
