@@ -56,13 +56,13 @@ npm run dev
 安装完成后重开 PowerShell：
 
 ```powershell
-git clone <仓库克隆地址>
+git clone https://github.com/yangyangrong/TidyDesk.git
 cd TidyDesk
 npm ci
 npm run dev
 ```
 
-若仓库名称调整，以 GitHub 项目页面显示的克隆地址替换上面的 URL。不要把 `node_modules`、`src-tauri/target` 从 Mac 拷到 Windows；它们是本机生成物。跨机器只需仓库源代码和锁文件，各系统重新安装依赖。
+仓库地址：`https://github.com/yangyangrong/TidyDesk.git`。不要把 `node_modules`、`src-tauri/target` 从 Mac 拷到 Windows；它们是本机生成物。跨机器只需仓库源代码和锁文件，各系统重新安装依赖。不要把 `node_modules`、`src-tauri/target` 从 Mac 拷到 Windows；它们是本机生成物。跨机器只需仓库源代码和锁文件，各系统重新安装依赖。
 
 ## 构建安装包
 

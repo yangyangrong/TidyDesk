@@ -69,7 +69,7 @@ TidyDesk 是本地优先的办公工具箱。当前 MVP 以批量重命名为完
    npm run dev
    ```
 
-请先在 GitHub 上创建或选择远程仓库，再复制页面的 Clone HTTPS/SSH 地址替换 `<仓库克隆地址>`；若本地克隆目录名不同，也相应修改 `cd` 路径。
+仓库地址为 `https://github.com/yangyangrong/TidyDesk.git`；若你使用 SSH，可换成 `git@github.com:yangyangrong/TidyDesk.git`。
 
 MSI 构建另需 Windows Optional Features 里的 VBScript（通常默认启用）。如果只需要最常见的安装程序，优先生成 NSIS `.exe`。
 
