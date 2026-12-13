@@ -4,7 +4,7 @@
 
 - 产品：TidyDesk 跨平台本地办公工具箱
 - 桌面技术：Vue 3 + TypeScript + Tauri 2 + Rust
-- Python 工具运行方式：随应用安装的本地 Sidecar 子进程
+- 第一阶段执行策略：Rust 优先，暂不引入 Python；只有单项工具经能力验证不达标后才评估 Sidecar
 - 目标平台：Windows、macOS
 
 ## 1. 产品定位与第一阶段目标
@@ -38,7 +38,8 @@ TidyDesk 是安装在电脑上的本地办公工具箱，先服务项目发起�
     ├─ 文件处理
     │  └─ 批量重命名（第一阶段可用）
     ├─ 图片工具
-    │  └─ 图片压缩（第二阶段，Python Worker）
+    │  ├─ 图片压缩（Rust 图像库）
+    │  └─ 图片格式转换（Rust 图像库）
     ├─ PDF 工具（规划中）
     ├─ 表格与数据（规划中）
     ├─ 文本工具（规划中）
@@ -131,7 +132,7 @@ TidyDesk 是安装在电脑上的本地办公工具箱，先服务项目发起�
 - 显示实际可用的快捷键。
 - 设置项需真实生效并持久化，不能是静态样式。
 
-## 4. 技术架构（Python 后端必须包含在设计里）
+## 4. 技术架构（Rust 优先，预留可选 Sidecar）
 
 ### 组件关系
 
@@ -142,23 +143,16 @@ TidyDesk 是安装在电脑上的本地办公工具箱，先服务项目发起�
     Rust Host（唯一任务入口、校验、调度、权限边界）
        ├── Rust Executor
        │     └── 批量重命名、路径检查、轻量文件任务
-       ├── Python Worker Supervisor
-       │     └── 启动、监控、取消、超时、协议解析、清理
-       │              │ JSON Lines over stdin/stdout
-       │              ▼
-       │         Python Sidecar Worker
-       │           ├── 图片压缩
-       │           ├── PDF 处理
-       │           └── Excel/表格处理
        └── SQLite 本地任务数据（由 Rust 统一读写）
 
-- Vue 负责页面和状态呈现，不直接启动 Python 或访问任意系统路径。
+- Vue 负责页面和状态呈现，不直接启动外部进程或访问任意系统路径。
 - Rust Host 是唯一任务入口，负责校验、Task ID、执行器路由、并发、事件转发和历史记录。
-- Rust 处理适合系统 API 的任务；Python 处理依赖 Pillow、pypdf、openpyxl 等生态的任务。
-- Python 是安装包内的本地可执行 Sidecar，不是远程服务器，也不要求最终用户安装 Python。
-- 当前只有 Rust 批量重命名样例；Worker Supervisor、Sidecar 和 SQLite 属于规划，不描述成已完成。
+- 第一阶段由 Rust 处理文件、文本、图片基础操作和经过可行性验证的 PDF/表格任务；图片不依赖 Python。
+- 任务在 Rust 后台执行，不等于必须开独立进程。UI 不直接启动外部程序。
+- 如果某一项 Rust 方案达不到其格式、效果或稳定性验收，才为那一项评估可选 Sidecar（Python 或其他实现）。
+- 当前只有 Rust 批量重命名样例；通用任务系统、图像处理和 SQLite 属于规划，不描述成已完成。
 
-### Sidecar 通信约定
+### 可选 Sidecar 通信约定（当前不实施）
 
 第一版采用“一项任务启动一个短生命周期 Worker，完成后退出”。如果启动成本经测量成为瓶颈，再考虑常驻进程。
 
@@ -181,21 +175,18 @@ TidyDesk 是安装在电脑上的本地办公工具箱，先服务项目发起�
     结束：
     {"type":"result","protocol_version":1,"task_id":"...","status":"succeeded","outputs":["/selected/out/a.jpg"],"failed":[]}
 
-### Python Worker 目录和打包
+### 未来 Sidecar 目录和打包（仅在评估通过后）
 
 建议的源码结构：
 
-    workers/
-    └── python/
-        ├── shared/              # 协议、通用错误结构
-        ├── image_worker/        # 第一项 Python 工具
-        └── requirements.lock    # 锁定依赖
+    workers/                     # 仅在某个工具确需独立进程后创建
+    └── <tool-worker>/           # 不预设一定使用 Python
 
     src-tauri/
     ├── binaries/                # CI 生成的各平台 Sidecar 二进制
     └── src/workers/             # Rust Worker Registry / Supervisor
 
-开发者可以用 Python venv 开发；最终通过 PyInstaller 等生成独立可执行文件，并作为 Tauri sidecar 随安装包发布。终端用户不必安装 Python。
+若评估后选择 Python，可使用独立开发环境并打包为可执行 Sidecar；终端用户无需安装 Python。首版没有 Python 依赖，也不需要为 Sidecar 修改 CI。
 
 Tauri 2 的具体接入点是 bundle.externalBin、目标平台三元组后缀和 Shell Plugin 权限。预计目标至少包括：
 
@@ -222,7 +213,7 @@ https://v2.tauri.app/develop/sidecar/
 ### Phase 0：接口和本地工作区基线
 
 - 同步 GitHub main 与本地项目，保留未提交文件。
-- 确定 Tool、Task、Progress、Error 及 Python 协议 schema。
+- 确定 Tool、Task、Progress、Error schema；只有 Sidecar 评估通过时才制定进程协议。
 - 确定 Tauri command/event 名称与路由契约。
 - 修正或移除运行目录错误的 Rust CI workflow（Cargo 工程在 src-tauri/）。
 
@@ -252,25 +243,25 @@ https://v2.tauri.app/develop/sidecar/
 
 验收：应用重启后任务仍在；清理记录不碰输出文件；存储异常有恢复提示。
 
-### Phase 4：Python Worker 基础框架（图片工具前置）
+### Phase 4：Rust 图片处理能力验证与基础实现
 
-- Worker Registry、Rust Supervisor、协议读写、进度转发、取消、超时和退出码处理。
-- Tauri Shell Plugin、externalBin 和最小权限配置。
-- 一个无副作用的示例 Worker 与 CI 多平台打包。
+- 验证 Rust 图像库对目标格式、压缩质量、颜色调整、元数据和大图的支持。
+- 实现 Rust 后台图像任务、进度、取消、失败隔离和安全输出。
+- 仅当验证失败时，再提出 Sidecar 技术评估；不预先构建通用 Python Worker Host。
 
-验收：可演示握手、进度、正常结束、取消、超时和崩溃；安装包内能启动匹配平台 Sidecar。
+验收：常见样本跨平台处理成功，界面保持响应，能报告进度/取消/失败，源文件不变且输出可解码。
 
-### Phase 5：图片压缩（首个 Python 业务）
+### Phase 5：图片压缩（Rust 业务）
 
-- Python image_worker、格式/质量/尺寸规则、图片页和输出预览。
+- Rust 图像处理模块、格式/质量/尺寸规则、图片页和输出预览。
 - 部分成功、坏文件、不支持格式、重名、磁盘不足。
-- macOS 与 Windows 的 sidecar 和安装包集成。
+- macOS 与 Windows 桌面安装包集成。
 
-验收：用户机器没有 Python 也能处理图片；源文件不变；成功、失败、取消和输出数量准确。
+验收：无需 Python 即可处理；源文件不变；成功、失败、取消和输出数量准确。
 
 ### Phase 6：PDF、Excel、文本工具扩展
 
-新工具复用统一任务、存储、错误、进度和权限结构。每个工具先确定用 Rust 还是 Python，并写清输入、输出和冲突策略，不另造一套任务系统。
+新工具复用统一任务、存储、错误、进度和权限结构。第一选择是 Rust；在开工前记录依赖能力验证。只有不满足验收的具体工具才评估 Python 或其他 Sidecar，不另造任务系统。
 
 ## 7. 后续多个 Agent 的分工方式
 
@@ -282,9 +273,10 @@ https://v2.tauri.app/develop/sidecar/
 | B：重命名 UI | RenameView、规则子组件、预览列表 | 固定 Rust API/event schema | 可交互重命名工作台 |
 | C：Rust 文件引擎 | src-tauri/src 的 rename/task 模块 | TaskRequest/TaskEvent 定稿 | 校验、执行、进度、取消、安全输出 |
 | D：任务记录/设置 | TasksView、SettingsView、Rust storage | Task/Settings schema | 持久化、筛选、清理和恢复 |
-| E：Python Worker Host | src-tauri/src/workers、协议 schema | Phase 3 任务接口 | Sidecar 启动、监控、取消、解析、错误 |
-| F：图片压缩工具 | workers/python/image_worker、图片 UI | Worker Host 接口合并 | 本地批量压缩、进度、结果和打包 |
-| G：跨平台安装发布 | .github/workflows、bundler、签名文档 | 功能和 worker 冻结 | Windows/macOS 安装包验证 |
+| E：图片工具 | Rust 图像处理模块、图片 UI | Phase 3 任务接口 | 本地批量压缩/转换、进度、结果和打包 |
+| F：PDF/表格能力验证 | Rust 依赖验证及工具规格 | Phase 3 任务接口 | 样本兼容报告和明确的支持边界 |
+| G：可选 Sidecar | 仅针对未通过 Rust 验证的工具 | Sidecar 技术评估获通过 | 启停、监控、取消、协议和跨平台打包 |
+| H：跨平台安装发布 | .github/workflows、bundler、签名文档 | 功能验收 | Windows/macOS 安装包验证 |
 
 协作规则：
 
@@ -310,7 +302,7 @@ https://v2.tauri.app/develop/sidecar/
 
 当前项目包含 Vue 3 + Tauri 桌面外壳、一级/二级导航、主题、页面和 Rust 批量重命名业务样例；具体完成度以代码为准。
 
-通用 Python Worker Supervisor、打包后的 Python Sidecar、SQLite 任务存储、图片压缩尚未完成。它们是后续开发计划，不是当前安装包已经具备的功能。
+Python Worker Supervisor 和 Python Sidecar 当前不在首版计划内。通用任务系统、SQLite 任务存储和图片处理尚未完成，属于后续开发计划，不是当前安装包已经具备的功能。
 
 ## 10. 技术参考
 

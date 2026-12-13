@@ -123,12 +123,12 @@ Rust 有 Windows 交叉编译目标，但 Tauri 官方将 macOS/Linux 交叉编�
 - `src/`、`src-tauri/`、配置、图标、工作流、文档：项目源文件，应提交 Git。
 - `node_modules/`、`src-tauri/target/`、`dist/`：可重新生成的本地构建目录，不需要提交。
 
-关于图片/PDF/Excel 后台进程与 Python Sidecar 的明确设计和当前实现边界，见 [docs/TOOL_WORKER_ARCHITECTURE.md](docs/TOOL_WORKER_ARCHITECTURE.md)。
+关于 Rust 优先的工具执行方案、图片处理范围和未来 Sidecar 的评估条件，见 [docs/TOOL_WORKER_ARCHITECTURE.md](docs/TOOL_WORKER_ARCHITECTURE.md)。
 
 完整发版步骤、Windows/macOS 安装说明、Actions 失败排查和代码签名说明见 [docs/DEVELOPMENT_AND_RELEASE.md](docs/DEVELOPMENT_AND_RELEASE.md)。
 
 给第一次发版使用的图形界面步骤见 [docs/GITHUB_RELEASE_GUIDE_BEGINNER.md](docs/GITHUB_RELEASE_GUIDE_BEGINNER.md)。
 
-产品需求、UI 交互、Rust/Python Sidecar 架构和可并行开发任务见 [docs/PRODUCT_EXECUTION_BLUEPRINT.md](docs/PRODUCT_EXECUTION_BLUEPRINT.md)。
+产品需求、UI 交互、Rust 优先架构、可选 Sidecar 方案和可并行开发任务见 [docs/PRODUCT_EXECUTION_BLUEPRINT.md](docs/PRODUCT_EXECUTION_BLUEPRINT.md)。
 
 每个侧栏菜单下的具体页面线框、功能规则、交互、异常状态和验收条件见 [docs/MODULE_UI_FUNCTIONAL_SPEC.md](docs/MODULE_UI_FUNCTIONAL_SPEC.md)；配套 SVG 页面图在 [docs/ui-mockups](docs/ui-mockups/)。

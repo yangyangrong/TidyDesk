@@ -1,3 +1,4 @@
+mod contract;
 use serde::{Deserialize, Serialize};
 use std::{fs, path::{Path, PathBuf}, time::Duration};
 use tauri::Emitter;

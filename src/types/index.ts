@@ -1,5 +1,250 @@
-export type RuleType='prefix'|'suffix'|'replace'|'sequence';
-export interface RenameRule { type:RuleType; value:string; find?:string; replacement?:string; start?:number; digits?:number; }
-export interface RenameItem { source:string; original:string; proposed:string; status:'ready'|'conflict'|'done'|'failed'; error?:string; }
-export interface TaskRecord { id:string; name:string; createdAt:string; status:'已完成'|'部分失败'|'已取消'|'处理中'; total:number; succeeded:number; failed:number; outputDir:string; }
-export interface ToolInfo { id:string; name:string; category:string; description:string; icon:string; status:'ready'|'coming'; aliases:string[]; }
+/**
+ * TidyDesk 共享契约（Phase 0 冻结版）
+ *
+ * 这是前端唯一的类型真源。后续所有页面、Store、Rust Host 与 Python Worker
+ * 都按这里的字段和命名对接，不得各自发明字段。
+ *
+ * 命名约定：
+ * - Tauri command/event 名字用 snake_case / kebab-case（见 TAURI_COMMANDS / TAURI_EVENTS）。
+ * - Tauri payload 字段用 camelCase（与 Rust 侧 serde rename_all="camelCase" 对齐）。
+ * - Python Sidecar 的 JSON Lines 消息字段用 snake_case（见 Worker* 类型，与文档示例一致）。
+ * - 稳定错误码用 ErrorCode 联合类型，UI 文案可另配，但底层 code 不随意改。
+ */
+
+/* ============================ 工具 ============================ */
+
+export type RuleType = 'prefix' | 'suffix' | 'replace' | 'sequence';
+export interface RenameRule {
+  type: RuleType;
+  value: string;
+  find?: string;
+  replacement?: string;
+  start?: number;
+  digits?: number;
+}
+
+/** 工具目录中每个工具的稳定 ID（对应文档「菜单清单和执行器」）。 */
+export type ToolId =
+  | 'home' | 'rename' | 'organize' | 'duplicates'
+  | 'image-compress' | 'image-convert'
+  | 'pdf-merge' | 'pdf-split'
+  | 'excel-merge' | 'csv-clean'
+  | 'text-dedupe' | 'text-replace'
+  | 'tasks' | 'settings' | 'about';
+
+/** 第一版执行器：Rust 直接处理 / Python Sidecar 处理。 */
+export type ExecutorKind = 'rust' | 'python';
+
+export interface ToolInfo {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  icon: string;
+  status: 'ready' | 'coming';
+  aliases: string[];
+  /** 规划字段：标记工具由哪种执行器承载，未标注的沿用现状。 */
+  executor?: ExecutorKind;
+}
+
+/* ============================ 文件项 ============================ */
+
+/** 共用文件状态机：未添加 → 已添加 → 已校验 → 可执行/有冲突 → 执行中 → 结果。 */
+export type FileState =
+  | 'none' | 'added' | 'validated' | 'ready' | 'conflict'
+  | 'running' | 'succeeded' | 'partial' | 'failed' | 'cancelled';
+
+export interface RenameItem {
+  source: string;
+  original: string;
+  proposed: string;
+  status: 'ready' | 'conflict' | 'done' | 'failed';
+  error?: string;
+}
+
+/* ============================ 错误码 ============================ */
+
+/**
+ * 稳定错误码：Rust / Python 返回 code，前端按 code 映射文案。
+ * 新增错误码要先加到这里，不要在页面里写裸字符串。
+ */
+export type ErrorCode =
+  | 'INVALID_INPUT'
+  | 'SOURCE_NOT_FOUND'
+  | 'TARGET_EXISTS'
+  | 'INVALID_NAME'
+  | 'OUTPUT_UNWRITABLE'
+  | 'PERMISSION_DENIED'
+  | 'DISK_FULL'
+  | 'UNSUPPORTED_FORMAT'
+  | 'TIMEOUT'
+  | 'WORKER_CRASH'
+  | 'PROTOCOL_MISMATCH'
+  | 'CANCELLED'
+  | 'UNKNOWN';
+
+export interface AppError {
+  code: ErrorCode;
+  message: string;
+  /** 出错文件名（不含完整路径，避免任务记录里塞长路径）。 */
+  file?: string;
+  detail?: string;
+}
+
+/* ============================ 任务 ============================ */
+
+/** 统一任务状态；TaskRecord 里的中文 status 是旧 UI 展示类型，见下方兼容说明。 */
+export type TaskStatus = 'pending' | 'running' | 'succeeded' | 'partial' | 'failed' | 'cancelled';
+export type TaskItemStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped' | 'cancelled';
+
+/** 提交任务的统一入口参数（对应 Rust Host 的 submit_task）。 */
+export interface TaskRequest {
+  toolId: string;
+  inputs: string[];
+  outputDir: string;
+  options: Record<string, unknown>;
+}
+
+/** 任务摘要：存 SQLite，Pinia 只保留运行时副本。 */
+export interface Task {
+  id: string;
+  toolId: string;
+  status: TaskStatus;
+  createdAt: string;
+  startedAt?: string;
+  finishedAt?: string;
+  total: number;
+  succeeded: number;
+  failed: number;
+  skipped: number;
+  outputDir: string;
+  /** 失败摘要，不存文件全文。 */
+  errorSummary?: string;
+}
+
+/** 逐文件结果：失败项必须带稳定错误码和用户可读信息。 */
+export interface TaskItem {
+  taskId: string;
+  inputName: string;
+  outputName?: string;
+  status: TaskItemStatus;
+  code?: ErrorCode;
+  message?: string;
+}
+
+/** 进度事件统一载荷（文档规格：task_id、completed、total、current、status）。 */
+export interface Progress {
+  taskId: string;
+  completed: number;
+  total: number;
+  current: string;
+  status: TaskStatus;
+  succeeded: number;
+  failed: number;
+}
+
+/** 任务结束事件载荷。 */
+export interface TaskResult {
+  taskId: string;
+  status: TaskStatus;
+  outputs: string[];
+  failed: AppError[];
+}
+
+/** 旧版任务记录：当前 TasksView 仍在用，Phase 3 迁移到 Task 后移除。 */
+export interface TaskRecord {
+  id: string;
+  name: string;
+  createdAt: string;
+  status: '已完成' | '部分失败' | '已取消' | '处理中';
+  total: number;
+  succeeded: number;
+  failed: number;
+  outputDir: string;
+}
+
+/* ============================ 设置 ============================ */
+
+/** 设置 schema：每一项都要真实生效并持久化。 */
+export interface Settings {
+  theme: 'light' | 'dark' | 'system';
+  defaultOutputStrategy: 'copy' | 'inPlace';
+  keepHistory: boolean;
+  workerConcurrency: number;
+}
+
+/* ============================ 命名契约 ============================ */
+
+/** Tauri 命令名：Rust invoke_handler 与前端 invoke 都按此表。 */
+export const TAURI_COMMANDS = {
+  SUBMIT_TASK: 'submit_task',
+  CANCEL_TASK: 'cancel_task',
+  LIST_TASKS: 'list_tasks',
+  GET_TASK: 'get_task',
+  CLEAR_TASKS: 'clear_tasks',
+  REVEAL_DIRECTORY: 'reveal_directory',
+  /** 现有重命名命令，Phase 2 统一到 SUBMIT_TASK 前保持兼容。 */
+  RUN_RENAME: 'run_rename',
+} as const;
+
+/** Tauri 事件名：emit / listen 都按此表。 */
+export const TAURI_EVENTS = {
+  TASK_PROGRESS: 'task-progress',
+  TASK_RESULT: 'task-result',
+  /** 现有重命名进度事件，Phase 2 统一到 TASK_PROGRESS 前保持兼容。 */
+  RENAME_PROGRESS: 'rename-progress',
+} as const;
+
+/* ============================ Python Sidecar 协议 ============================ */
+
+/** 协议版本；Rust 与 Worker 握手不一致时明确失败，不静默降级。 */
+export const PROTOCOL_VERSION = 1;
+
+/** Rust → Sidecar stdin，每行一个 JSON 请求（snake_case 字段）。 */
+export interface WorkerRunRequest {
+  type: 'run';
+  protocol_version: number;
+  task_id: string;
+  tool_id: string;
+  inputs: string[];
+  output_dir: string;
+  options: Record<string, unknown>;
+}
+export interface WorkerCancelRequest {
+  type: 'cancel';
+  protocol_version: number;
+  task_id: string;
+}
+export type WorkerRequest = WorkerRunRequest | WorkerCancelRequest;
+
+/** Sidecar → Rust stdout，每行一个 JSON 事件（snake_case 字段）。 */
+export interface WorkerAcceptedEvent {
+  type: 'accepted';
+  protocol_version: number;
+  task_id: string;
+}
+export interface WorkerProgressEvent {
+  type: 'progress';
+  protocol_version: number;
+  task_id: string;
+  completed: number;
+  total: number;
+  current: string;
+}
+export interface WorkerResultEvent {
+  type: 'result';
+  protocol_version: number;
+  task_id: string;
+  status: 'succeeded' | 'partial' | 'failed' | 'cancelled';
+  outputs: string[];
+  failed: Array<{ code: ErrorCode; message: string; file?: string }>;
+}
+export interface WorkerErrorEvent {
+  type: 'error';
+  protocol_version: number;
+  task_id: string;
+  code: ErrorCode;
+  message: string;
+}
+export type WorkerEvent =
+  | WorkerAcceptedEvent | WorkerProgressEvent | WorkerResultEvent | WorkerErrorEvent;
