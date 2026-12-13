@@ -8,8 +8,9 @@ TidyDesk 是面向个人办公与开发场景的 Windows + macOS 本地桌面工
 
 - [产品需求文档](docs/PRD.md)
 - [技术设计文档](docs/TDD.md)
+- [开发说明](docs/DEVELOPMENT.md)（目录职责、新增工具流程、进度概览）
 
-以上两份文档为当前版本的产品和技术依据；旧方案文档仅作历史参考。
+以上两份文档为当前版本的产品和技术依据。
 
 ## 项目现状
 
@@ -17,6 +18,7 @@ TidyDesk 是面向个人办公与开发场景的 Windows + macOS 本地桌面工
 - Rust 工具注册中心；统一任务提交、进度/结果事件及 SQLite 任务记录。
 - 批量重命名、文件分类整理、图片压缩接入统一任务执行链路。
 - 其他已实现工具暂时保留兼容入口，按 adapter 逐步迁移。
+- 已按技术文档预留 `python-runtime/`、`builtin-tools/`、`extensions/` 目录并写明职责与协议，实现按阶段推进。
 - Vue 前端生产构建已通过；Tauri 桌面开发窗口已在本机编译启动。
 - GitHub Actions 发布流程已放入 `.github/workflows/release.yml`：推送 `v*` 版本 tag 后，会在 GitHub 云端构建 Windows `.exe`/`.msi` 与 macOS `.dmg`，生成草稿 Release。审核并发布后，用户可从 [GitHub 最新正式版](https://github.com/yangyangrong/TidyDesk/releases/latest)下载安装。当前尚未实现应用内自动更新。
 
@@ -25,13 +27,41 @@ TidyDesk 是面向个人办公与开发场景的 Windows + macOS 本地桌面工
 ```text
 TidyDesk/
 ├── .github/workflows/       # Windows/macOS 自动构建发布
-├── docs/                    # 开发、打包、版本发布说明
 ├── src/                     # Vue 3 UI、路由、状态、页面
-├── src-tauri/               # Rust 桌面端、命令、安装配置与图标
+├── src-tauri/               # Rust 桌面端、命令、SQLite、模型与安装配置
+├── python-runtime/          # 【预留】Python 统一 Runner 与受管脚本
+│   ├── runner/              #   进程管理、JSON Lines 协议、超时与取消
+│   └── scripts/             #   一个脚本 = 一个工具实现
+├── builtin-tools/           # 【预留】内置工具规格与资源
+│   ├── file/                #   重命名、分类整理、重复文件
+│   ├── image/               #   压缩、转换、水印、证件照
+│   ├── pdf/                 #   合并、拆分
+│   ├── excel/               #   表格合并、CSV 清洗
+│   └── text/                #   文本去重、批量替换
+├── extensions/              # 【预留】第三方扩展（元数据、权限、隔离）
+├── docs/                    # PRD、TDD、开发说明、UI 草图
+├── scripts/                 # 构建辅助脚本
 ├── package.json             # 前端依赖及桌面开发命令
 ├── package-lock.json        # npm 锁定依赖
 └── README.md
 ```
+
+### 关于标记「预留」的目录
+
+`python-runtime/`、`builtin-tools/`、`extensions/` 对应技术文档 §13 的目录建议，**当前只有 README，没有实现代码**。它们不是空占位，而是把契约先定下来：
+
+- 每个目录的 README 说明了**职责边界、将来放什么、当前状态、验收标准**；
+- `python-runtime/` 已写明 JSON Lines 协议（与 `src-tauri/src/contract.rs` 的 `WorkerRequest`/`WorkerEvent` 对齐）与安全边界；
+- `builtin-tools/` 各分类 README 提供「工具 id → 现有 Rust 实现文件」的映射表。
+
+先建目录再补实现，是为了避免后期返工——协议、命名、权限边界一旦有代码依赖就难改。
+
+**两条结构约束：**
+
+1. `builtin-tools/` **不能放 `.rs` 文件**。Tauri 只编译 `src-tauri/` 一个 crate，移出去会编译失败。工具实现仍在 `src-tauri/src/`。
+2. 前端源码留在根 `src/`，不迁入 `frontend/`。Tauri CLI 用当前工作目录定位 `src-tauri/`，迁移会导致读不到 crate，并产生双 `package.json`、双 `node_modules`。技术文档 §13 也允许按构建要求调整目录。
+
+详细说明见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
 ## Mac 本机开发
 
@@ -128,15 +158,15 @@ Rust 有 Windows 交叉编译目标，但 Tauri 官方将 macOS/Linux 交叉编�
 
 - `package-lock.json`：锁定 Vue、Tauri JavaScript API、Vite 等 npm 依赖；新机器用 `npm ci` 还原。
 - `src-tauri/Cargo.toml` 与 `Cargo.lock`：锁定 Rust/Tauri 依赖；Cargo 首次构建时自动下载。
-- `src/`、`src-tauri/`、配置、图标、工作流、文档：项目源文件，应提交 Git。
-- `node_modules/`、`src-tauri/target/`、`dist/`：可重新生成的本地构建目录，不需要提交。
+- `src/`、`src-tauri/`、`python-runtime/`、`builtin-tools/`、`extensions/`、配置、图标、工作流、文档：项目源文件，应提交 Git。
+- `node_modules/`、`src-tauri/target/`、`dist/`、`outputs/`、`work/`：可重新生成的本地构建与运行目录，不需要提交。
 
-关于 Rust 本地工具、MODNet/ONNX Runtime 证件照处理、模型资源和平台安装包要求，见 [docs/TOOL_WORKER_ARCHITECTURE.md](docs/TOOL_WORKER_ARCHITECTURE.md)。
+## 相关文档
 
-完整发版步骤、Windows/macOS 安装说明、Actions 失败排查和代码签名说明见 [docs/DEVELOPMENT_AND_RELEASE.md](docs/DEVELOPMENT_AND_RELEASE.md)。
-
-给第一次发版使用的图形界面步骤见 [docs/GITHUB_RELEASE_GUIDE_BEGINNER.md](docs/GITHUB_RELEASE_GUIDE_BEGINNER.md)。
-
-产品需求、UI 交互、当前工具范围、Rust/本地模型架构、迭代规划和可并行开发任务见 [docs/PRODUCT_EXECUTION_BLUEPRINT.md](docs/PRODUCT_EXECUTION_BLUEPRINT.md)。
-
-每个侧栏菜单下的具体页面、功能规则、交互、模型行为、异常状态和验收条件见 [docs/MODULE_UI_FUNCTIONAL_SPEC.md](docs/MODULE_UI_FUNCTIONAL_SPEC.md)；基础 SVG 页面图在 [docs/ui-mockups](docs/ui-mockups/)。
+- [产品需求文档](docs/PRD.md)：功能范围、页面、验收标准。
+- [技术设计文档](docs/TDD.md)：架构分层、工具注册、任务中心、数据库、Python 适配器、目录建议、阶段规划。
+- [开发说明](docs/DEVELOPMENT.md)：目录职责、结构约束、新增工具的固定流程、当前进度。
+- [python-runtime/README.md](python-runtime/README.md)：Python Runner 协议与安全边界。
+- [builtin-tools/README.md](builtin-tools/README.md)：内置工具分类与实现映射。
+- [extensions/README.md](extensions/README.md)：扩展结构与权限约束。
+- UI 页面草图在 [docs/ui-mockups](docs/ui-mockups/)。
