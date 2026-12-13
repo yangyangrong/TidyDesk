@@ -471,3 +471,46 @@ export interface RestoreResult {
   failed: number;
   errors: OrganizeErrorItem[];
 }
+
+/* ============================ PDF 合并 ============================ */
+
+export interface PdfProbe {
+  path: string;
+  name: string;
+  bytes: number;
+  /** 页数；解析失败或加密时为 0。 */
+  pages: number;
+  /** 是否需要密码（V1 不支持）。 */
+  encrypted: boolean;
+  /** 探测错误信息（可为空）。 */
+  error: string;
+}
+
+export interface MergePdfRequest {
+  /** 按用户排序后的输入文件路径。 */
+  files: string[];
+  /** 输出文件名（可含或不含 .pdf 后缀）。为空时用默认名。 */
+  outputName: string;
+  /** 输出文件夹。为空时取第一个输入文件的所在目录。 */
+  outputDir: string;
+  /** 是否为每个输入文件首页生成书签。 */
+  keepBookmarks: boolean;
+}
+
+export interface PageSegment {
+  name: string;
+  /** 起始页（1 基，合并后文档中的页号）。 */
+  from: number;
+  /** 结束页（含）。 */
+  to: number;
+}
+
+export interface MergePdfResult {
+  taskId: string;
+  outputPath: string;
+  outputDir: string;
+  filesCount: number;
+  totalPages: number;
+  bytes: number;
+  segments: PageSegment[];
+}

@@ -8,7 +8,7 @@ src-tauri/gen/
 *.p12
 *.pfx
 *.mobileprovision
-.workbuddy
+.workbuddy/
 
 outputs/
 work/
