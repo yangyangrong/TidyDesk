@@ -300,3 +300,55 @@ export interface CompressResult {
   errors: CompressErrorItem[];
   outputs: string[];
 }
+
+/* ============================ 图片格式转换 ============================ */
+
+export interface ConvertSettings {
+  /** png / jpeg / webp。 */
+  targetFormat: 'png' | 'jpeg' | 'webp';
+  /** JPEG / WebP 质量，PNG 忽略。 */
+  quality: number;
+  /** #RRGGBB，JPEG 输出时透明区域填充色。 */
+  background: string;
+  /** keep：保持主文件名仅换扩展名；suffix：追加 -<格式> 后缀。 */
+  naming: 'keep' | 'suffix';
+  /** number：编号避免同名；skip：跳过同名。 */
+  conflict: 'number' | 'skip';
+  /** 是否启用颜色调整；false 时下面三项保持默认不改变原图。 */
+  adjust: boolean;
+  /** -100..100，0 不变。 */
+  brightness: number;
+  /** 0.5..2.0，1.0 不变。 */
+  contrast: number;
+  /** 0.0..2.0，1.0 不变。 */
+  saturation: number;
+}
+
+export interface ConvertEstimate {
+  bytes: number;
+  width: number;
+  height: number;
+  /** 转换后样例预览（data URL）。 */
+  preview: string;
+  /** 目标与输入格式相同（无需转换）。 */
+  sameFormat: boolean;
+  /** 输入是否带透明通道。 */
+  hasAlpha: boolean;
+}
+
+export interface ConvertErrorItem {
+  file: string;
+  code: string;
+  message: string;
+}
+
+export interface ConvertResult {
+  taskId: string;
+  outputDir: string;
+  total: number;
+  succeeded: number;
+  failed: number;
+  skipped: number;
+  errors: ConvertErrorItem[];
+  outputs: string[];
+}

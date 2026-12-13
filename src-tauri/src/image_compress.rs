@@ -101,8 +101,8 @@ pub struct CompressEstimate {
 
 /* ==================== 取消注册表 ==================== */
 
-static CANCELS: OnceLock<Mutex<HashMap<String, Arc<AtomicBool>>>> = OnceLock::new();
-fn cancel_map() -> &'static Mutex<HashMap<String, Arc<AtomicBool>>> {
+pub(crate) static CANCELS: OnceLock<Mutex<HashMap<String, Arc<AtomicBool>>>> = OnceLock::new();
+pub(crate) fn cancel_map() -> &'static Mutex<HashMap<String, Arc<AtomicBool>>> {
     CANCELS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -116,7 +116,7 @@ pub fn cancel_task(task_id: String) -> Result<(), String> {
 
 /* ==================== 内部工具 ==================== */
 
-fn fmt_name(fmt: ImageFormat) -> &'static str {
+pub(crate) fn fmt_name(fmt: ImageFormat) -> &'static str {
     match fmt {
         ImageFormat::Jpeg => "jpeg",
         ImageFormat::Png => "png",
@@ -125,7 +125,7 @@ fn fmt_name(fmt: ImageFormat) -> &'static str {
     }
 }
 
-fn ext_of(fmt: &str) -> &str {
+pub(crate) fn ext_of(fmt: &str) -> &str {
     match fmt {
         "jpeg" => "jpg",
         "webp" => "webp",
@@ -134,7 +134,7 @@ fn ext_of(fmt: &str) -> &str {
     }
 }
 
-fn parse_bg(s: &str) -> [u8; 3] {
+pub(crate) fn parse_bg(s: &str) -> [u8; 3] {
     let hex = s.trim().trim_start_matches('#');
     if hex.len() == 6 {
         let r = u8::from_str_radix(&hex[0..2], 16);
@@ -147,7 +147,7 @@ fn parse_bg(s: &str) -> [u8; 3] {
     [255, 255, 255]
 }
 
-fn read_image(path: &Path) -> Result<(DynamicImage, String), String> {
+pub(crate) fn read_image(path: &Path) -> Result<(DynamicImage, String), String> {
     let reader = ImageReader::open(path)
         .map_err(|e| e.to_string())?
         .with_guessed_format()
@@ -177,7 +177,7 @@ fn resize_limit(img: DynamicImage, max_w: Option<u32>, max_h: Option<u32>) -> Dy
     img.resize(tw, th, FilterType::Lanczos3)
 }
 
-fn encode_image(img: &DynamicImage, fmt: &str, quality: u8, bg: [u8; 3]) -> Result<Vec<u8>, String> {
+pub(crate) fn encode_image(img: &DynamicImage, fmt: &str, quality: u8, bg: [u8; 3]) -> Result<Vec<u8>, String> {
     let (w, h) = img.dimensions();
     let mut buf = Cursor::new(Vec::new());
     let q = quality.clamp(1, 100);
@@ -214,7 +214,7 @@ fn encode_image(img: &DynamicImage, fmt: &str, quality: u8, bg: [u8; 3]) -> Resu
     Ok(buf.into_inner())
 }
 
-fn data_url(bytes: &[u8], fmt: &str) -> String {
+pub(crate) fn data_url(bytes: &[u8], fmt: &str) -> String {
     let mime = match fmt {
         "jpeg" => "image/jpeg",
         "webp" => "image/webp",
@@ -226,7 +226,7 @@ fn data_url(bytes: &[u8], fmt: &str) -> String {
     )
 }
 
-fn thumbnail_url(bytes: &[u8], max: u32) -> Option<String> {
+pub(crate) fn thumbnail_url(bytes: &[u8], max: u32) -> Option<String> {
     let img = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .ok()?
@@ -240,7 +240,7 @@ fn thumbnail_url(bytes: &[u8], max: u32) -> Option<String> {
     Some(data_url(&buf.into_inner(), "png"))
 }
 
-fn unique_dest(dir: &Path, stem: &str, ext: &str, conflict: &str) -> (PathBuf, bool) {
+pub(crate) fn unique_dest(dir: &Path, stem: &str, ext: &str, conflict: &str) -> (PathBuf, bool) {
     let direct = dir.join(format!("{stem}.{ext}"));
     if !direct.exists() {
         return (direct, false);
@@ -259,7 +259,7 @@ fn unique_dest(dir: &Path, stem: &str, ext: &str, conflict: &str) -> (PathBuf, b
 }
 
 /** 先写临时文件再原子改名，避免失败时在目标目录留下损坏文件。 */
-fn write_atomic(dest: &Path, bytes: &[u8], task_id: &str) -> Result<(), String> {
+pub(crate) fn write_atomic(dest: &Path, bytes: &[u8], task_id: &str) -> Result<(), String> {
     let name = dest
         .file_name()
         .map(|s| s.to_string_lossy().to_string())
