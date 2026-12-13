@@ -420,3 +420,54 @@ export interface OrganizeResult {
   reportPath: string;
   errors: OrganizeErrorItem[];
 }
+
+/* ============================ 重复文件查找 ============================ */
+
+export interface DuplicateFile {
+  path: string;
+  name: string;
+  size: number;
+  /** 修改时间（Unix 毫秒）。 */
+  modified: number;
+  hash: string;
+}
+
+export interface DuplicateGroup {
+  hash: string;
+  size: number;
+  files: DuplicateFile[];
+  /** 建议保留项的索引。 */
+  keepIndex: number;
+}
+
+export interface DuplicateScanResult {
+  taskId: string;
+  groups: DuplicateGroup[];
+  totalFiles: number;
+  duplicateGroups: number;
+  /** 可释放空间（不含建议保留项）。 */
+  wastedBytes: number;
+  scanned: number;
+  skipped: number;
+  errors: string[];
+}
+
+export interface QuarantineRecord {
+  original: string;
+  quarantined: string;
+  name: string;
+}
+
+export interface QuarantineResult {
+  taskId: string;
+  moved: number;
+  failed: number;
+  manifestPath: string;
+  errors: OrganizeErrorItem[];
+}
+
+export interface RestoreResult {
+  restored: number;
+  failed: number;
+  errors: OrganizeErrorItem[];
+}

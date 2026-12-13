@@ -7,6 +7,7 @@ export default createRouter({
     children:[
       {path:'',name:'home',component:()=>import('../views/HomeView.vue')},
       {path:'tool/organize',name:'tool-organize',component:()=>import('../views/OrganizeView.vue')},
+      {path:'tool/duplicates',name:'tool-duplicates',component:()=>import('../views/DuplicatesView.vue')},
       {path:'tool/image-compress',name:'tool-image-compress',component:()=>import('../views/ImageCompressView.vue')},
       {path:'tool/image-convert',name:'tool-image-convert',component:()=>import('../views/ImageConvertView.vue')},
       {path:'tool/:id',name:'tool',component:()=>import('../views/RenameView.vue')},
