@@ -1,0 +1,14 @@
+import { defineStore } from 'pinia'; import { computed, ref, watch } from 'vue'; import type { TaskRecord, ToolInfo } from '../types';
+export const toolsCatalog:ToolInfo[]=[
+{id:'rename',name:'批量重命名',category:'文件处理',description:'按规则批量整理文件名，保留原始文件',icon:'files',status:'ready',aliases:['改名','序号','前缀']},
+{id:'organize',name:'文件分类整理',category:'文件处理',description:'按类型和规则快速整理文件',icon:'folder',status:'coming',aliases:['整理文件']},{id:'duplicates',name:'重复文件查找',category:'文件处理',description:'查找文件夹中的重复内容',icon:'copy',status:'coming',aliases:['查重']},
+{id:'image-compress',name:'图片压缩',category:'图片工具',description:'批量压缩图片并控制输出质量',icon:'image',status:'coming',aliases:['压缩图片']},{id:'image-convert',name:'图片格式转换',category:'图片工具',description:'在常用图片格式之间转换',icon:'images',status:'coming',aliases:['图片转换']},
+{id:'pdf-merge',name:'PDF 合并',category:'PDF 工具',description:'将多个 PDF 合并为一个文件',icon:'file',status:'coming',aliases:['合并PDF']},{id:'pdf-split',name:'PDF 拆分',category:'PDF 工具',description:'按页码拆分 PDF 文件',icon:'files',status:'coming',aliases:[]},
+{id:'excel-merge',name:'Excel 合并',category:'表格与数据',description:'合并多个工作簿或工作表',icon:'table',status:'coming',aliases:['表格合并']},{id:'csv-clean',name:'表格数据清洗',category:'表格与数据',description:'清理空行、重复项与格式',icon:'table',status:'coming',aliases:['CSV清洗']},
+{id:'text-dedupe',name:'文本去重',category:'文本工具',description:'快速去除重复行并整理文本',icon:'text',status:'coming',aliases:['去重']},{id:'text-replace',name:'批量查找替换',category:'文本工具',description:'在文本中批量查找和替换',icon:'text',status:'coming',aliases:[]}
+];
+export const useAppStore=defineStore('app',()=>{const page=ref('home'),activeTool=ref('rename'),expanded=ref(''),query=ref(''),theme=ref(localStorage.getItem('tidydesk-theme')||'system'),running=ref(false),progress=ref({completed:0,total:0,current:''}),tasks=ref<TaskRecord[]>(JSON.parse(localStorage.getItem('tidydesk-tasks')||'[]'));
+watch(tasks,v=>localStorage.setItem('tidydesk-tasks',JSON.stringify(v)),{deep:true});function applyTheme(v:string){const effective=v==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):v;document.documentElement.dataset.theme=effective}applyTheme(theme.value);watch(theme,v=>{localStorage.setItem('tidydesk-theme',v);applyTheme(v)});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(theme.value==='system')applyTheme('system')});const filteredTools=computed(()=>toolsCatalog.filter(t=>(t.name+t.category+t.description+t.aliases.join('')).toLowerCase().includes(query.value.toLowerCase())));
+function openTool(id:string){const t=toolsCatalog.find(x=>x.id===id);if(!t)return;activeTool.value=id;expanded.value=t.category;page.value=t.status==='ready'?'tool':'coming';query.value=''}
+function navigate(p:string){page.value=p;query.value=''}
+return{page,activeTool,expanded,query,theme,running,progress,tasks,filteredTools,openTool,navigate};});
