@@ -341,10 +341,10 @@ onBeforeUnmount(() => {
 <style scoped>
 .compress-grid{display:grid;grid-template-columns:minmax(320px,1fr) minmax(360px,1.1fr);gap:18px;align-items:start}
 .image-row{height:44px;padding:4px 0;box-sizing:border-box;cursor:pointer}
-.image-remove{margin-left:auto;flex:0 0 auto;width:26px;height:26px;display:grid;place-items:center;padding:0;border:0;color:#e05a5a;background:transparent;transition:all .15s}
+.image-remove{margin-left:auto;margin-right:8px;flex:0 0 auto;width:26px;height:26px;display:grid;place-items:center;padding:0;border:0;color:#e05a5a;background:transparent;transition:all .15s}
 .image-remove:hover:not(:disabled){color:#c53535;background:rgba(224,90,90,.1);border-radius:6px}
 .image-remove:disabled{opacity:.4;cursor:not-allowed}
-.image-row.active{outline:1px solid var(--accent,#6d8cff)}
+.image-row.active{outline:none;background:var(--soft,#eaf2ff)}
 .image-row.bad{opacity:.6}
 .thumb{width:34px;height:34px;object-fit:cover;border-radius:6px;background:#e8ecf5;flex:0 0 auto}
 .inline-value{color:var(--accent,#6d8cff);margin-left:4px}
