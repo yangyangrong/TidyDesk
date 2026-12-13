@@ -352,3 +352,71 @@ export interface ConvertResult {
   errors: ConvertErrorItem[];
   outputs: string[];
 }
+
+/* ============================ 文件分类整理 ============================ */
+
+export interface OrganizeCustomRule {
+  /** 文件名包含此文本时归入 folder。 */
+  contains: string;
+  folder: string;
+}
+
+export interface OrganizeSettings {
+  /** type / date / custom。 */
+  rule: 'type' | 'date' | 'custom';
+  /** year-month / year-quarter（rule=date 时生效）。 */
+  dateStyle: 'year-month' | 'year-quarter';
+  /** rule=custom 时的归类规则列表。 */
+  customRules: OrganizeCustomRule[];
+  /** number / skip / stop。 */
+  conflict: 'number' | 'skip' | 'stop';
+}
+
+export interface ScannedFile {
+  path: string;
+  name: string;
+  size: number;
+  /** 修改时间（Unix 毫秒）。 */
+  modified: number;
+  isDir: boolean;
+}
+
+export interface ScanResult {
+  files: ScannedFile[];
+  errors: string[];
+  skipped: number;
+}
+
+export interface OrganizePreviewItem {
+  source: string;
+  name: string;
+  folder: string;
+  targetRel: string;
+  /** ready / conflict。 */
+  status: 'ready' | 'conflict';
+}
+
+export interface OrganizePreview {
+  items: OrganizePreviewItem[];
+  total: number;
+  folders: number;
+  conflicts: number;
+  unclassified: number;
+}
+
+export interface OrganizeErrorItem {
+  file: string;
+  code: string;
+  message: string;
+}
+
+export interface OrganizeResult {
+  taskId: string;
+  outputDir: string;
+  total: number;
+  succeeded: number;
+  failed: number;
+  skipped: number;
+  reportPath: string;
+  errors: OrganizeErrorItem[];
+}
