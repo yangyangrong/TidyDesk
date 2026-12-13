@@ -4,13 +4,13 @@
 
 ## 1. 项目做什么
 
-TidyDesk 是本地优先的办公工具箱。当前 MVP 以批量重命名为完整业务样例：用户选择文件、选择命名规则、查看每个新名称与冲突、确认输出位置，然后由 Rust 后端异步复制文件并回报进度。源文件不会被原位修改。
+TidyDesk 是本地优先的办公工具箱，使用 Vue 3 + TypeScript + Tauri 2 + Rust。当前代码已包含批量重命名、文件整理/查重、图片压缩/转换/水印/证件照换背景和 PDF 合并等本地工具；菜单可用状态不等同于目标平台安装包与全部样本已经验收。证件照换背景使用随包发布的 MODNet ONNX 模型与 ONNX Runtime 动态库。
 
 技术结构：
 
 - Vue 3 + TypeScript + Vite：界面、页面导航、表单、实时预览。
 - Tauri 2：提供桌面窗口、系统对话框和平台打包。
-- Rust：本地文件处理、后台任务与进度事件。
+- Rust：本地文件和图片处理、后台任务与进度事件；`ort` 调用本地 ONNX Runtime 完成人像抠图。
 - npm/Cargo lock 文件：锁定两套依赖。
 - GitHub Actions：由 Windows/macOS 云端构建机分别生成对应平台安装包。
 
@@ -112,6 +112,14 @@ npm run tauri build -- --bundles msi
 ```
 
 Windows 的 MSI/WiX 构建必须在 Windows runner 上完成。NSIS 交叉构建虽然可配置，但官方文档将它标为带有额外限制的方案，不作为本项目默认发布路径。
+
+### 证件照换背景的模型资源
+
+证件照换背景使用本地 MODNet ONNX 模型和 ONNX Runtime 动态库，不要求用户安装 Python，也不在首次运行时联网下载。Tauri 会把 `bundle.resources` 中声明的文件放进安装包，因此模型和目标平台 Runtime 都属于发布产物。
+
+当前资源约为：模型 25 MB；macOS arm64 Runtime 43 MB；Windows x64 Runtime 16 MB。平台资源拆分后，未压缩资源约为 macOS 68 MB、Windows 41 MB，最终安装包大小以 Actions 构建结果为准。当前 `tauri.conf.json` 同时列出 `.dylib` 和 `.dll`，正式发布前应改成平台专属资源配置，避免安装包携带无用的另一平台 Runtime。当前也没有 macOS Intel Runtime；如要支持 Intel Mac，需另外准备对应库。
+
+发布前需在 Windows 和 macOS 安装包中分别确认模型与 Runtime 文件均存在、应用能离线加载，并记录模型来源/许可。若安装后出现模型加载错误，优先检查 Tauri resource 路径、动态库平台/架构是否匹配，不要让用户自行下载文件补装。
 
 ### 版本号
 
