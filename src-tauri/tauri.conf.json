@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "TidyDesk 轻办公工具箱",
+  "productName": "TidyDesk",
   "version": "0.1.0",
   "identifier": "com.tidydesk.toolbox",
   "build": {
