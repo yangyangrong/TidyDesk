@@ -1,4 +1,5 @@
 mod contract;
+mod image_compress;
 use serde::{Deserialize, Serialize};
 use std::{fs, path::{Path, PathBuf}, time::Duration};
 use tauri::Emitter;
@@ -39,5 +40,5 @@ fn reveal_directory(path:String)->Result<(),String>{
  status.map(|_|()).map_err(|e|e.to_string())
 }
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
-pub fn run(){tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_fs::init()).invoke_handler(tauri::generate_handler![run_rename,reveal_directory]).run(tauri::generate_context!()).expect("error while running TidyDesk");}
+pub fn run(){tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_fs::init()).invoke_handler(tauri::generate_handler![run_rename,reveal_directory,image_compress::probe_images,image_compress::estimate_compress,image_compress::compress_images,image_compress::cancel_task]).run(tauri::generate_context!()).expect("error while running TidyDesk");}
 fn main(){run()}

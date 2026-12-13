@@ -248,3 +248,55 @@ export interface WorkerErrorEvent {
 }
 export type WorkerEvent =
   | WorkerAcceptedEvent | WorkerProgressEvent | WorkerResultEvent | WorkerErrorEvent;
+
+/* ============================ 图片压缩 ============================ */
+
+export interface ImageProbe {
+  path: string;
+  name: string;
+  width: number;
+  height: number;
+  bytes: number;
+  format: string;
+  /** data URL 缩略图，不含大文件内容。 */
+  thumbnail: string;
+  error?: string | null;
+}
+
+export interface CompressSettings {
+  quality: number;
+  maxWidth?: number | null;
+  maxHeight?: number | null;
+  /** keep：保持原格式；webp：转 WebP。 */
+  outputFormat: 'keep' | 'webp';
+  /** #RRGGBB，JPEG 输出时透明区域填充色。 */
+  background: string;
+  /** number：编号避免同名；skip：跳过同名。 */
+  conflict: 'number' | 'skip';
+}
+
+export interface CompressEstimate {
+  bytes: number;
+  width: number;
+  height: number;
+  /** 压缩后样例预览（data URL）。 */
+  preview: string;
+}
+
+export interface CompressErrorItem {
+  file: string;
+  code: string;
+  message: string;
+}
+
+export interface CompressResult {
+  taskId: string;
+  outputDir: string;
+  total: number;
+  succeeded: number;
+  failed: number;
+  skipped: number;
+  savedBytes: number;
+  errors: CompressErrorItem[];
+  outputs: string[];
+}
