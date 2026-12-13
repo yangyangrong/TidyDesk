@@ -26,7 +26,7 @@ export interface RenameRule {
 /** 工具目录中每个工具的稳定 ID（对应文档「菜单清单和执行器」）。 */
 export type ToolId =
   | 'home' | 'rename' | 'organize' | 'duplicates'
-  | 'image-compress' | 'image-convert'
+  | 'image-compress' | 'image-convert' | 'image-watermark'
   | 'pdf-merge' | 'pdf-split'
   | 'excel-merge' | 'csv-clean'
   | 'text-dedupe' | 'text-replace'
@@ -513,4 +513,63 @@ export interface MergePdfResult {
   totalPages: number;
   bytes: number;
   segments: PageSegment[];
+}
+
+/* ============================ 图片加水印 ============================ */
+
+/** 水印位置：九宫格或平铺。 */
+export type WatermarkPosition =
+  | 'top-left' | 'top' | 'top-right'
+  | 'left' | 'center' | 'right'
+  | 'bottom-left' | 'bottom' | 'bottom-right'
+  | 'tile';
+
+export interface WatermarkSettings {
+  /** 水印文字内容。 */
+  text: string;
+  /** 字号：相对图片短边的百分比（如 4 表示短边的 4%）。 */
+  fontScale: number;
+  /** #RRGGBB 文字颜色。 */
+  color: string;
+  /** 不透明度 0..100。 */
+  opacity: number;
+  /** 位置：九宫格或平铺。 */
+  position: WatermarkPosition;
+  /** 水印文字旋转角度（度），-90..90。 */
+  rotation: number;
+  /** 图片本身旋转：0 / 90 / 180 / 270（顺时针）。 */
+  imageRotation: number;
+  /** 平铺间距：相对字号的比例（position=tile 时生效）。 */
+  gapScale: number;
+  /** 非平铺时的边距：相对短边百分比。 */
+  marginScale: number;
+  /** 重新编码质量 1..100。 */
+  quality: number;
+  /** number：编号避免同名；skip：跳过同名。 */
+  conflict: 'number' | 'skip';
+}
+
+export interface WatermarkEstimate {
+  bytes: number;
+  width: number;
+  height: number;
+  /** 加过水印的样例预览（data URL）。 */
+  preview: string;
+}
+
+export interface WatermarkErrorItem {
+  file: string;
+  code: string;
+  message: string;
+}
+
+export interface WatermarkResult {
+  taskId: string;
+  outputDir: string;
+  total: number;
+  succeeded: number;
+  failed: number;
+  skipped: number;
+  errors: WatermarkErrorItem[];
+  outputs: string[];
 }
