@@ -26,3 +26,14 @@ html[data-theme=dark] .settings-dialog .settings-content::-webkit-scrollbar-thum
 
 /* Registry driven tool center and reserved platform pages */
 .tool-center-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:18px 0 28px}.tool-center-controls>button{border:1px solid var(--line);background:var(--surface);border-radius:18px;padding:7px 13px;cursor:pointer;color:var(--muted)}.tool-center-controls>button.active{background:var(--soft);border-color:#80aaff;color:var(--brand)}.tool-center-controls label{margin-left:auto;display:flex;align-items:center;gap:7px;background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:0 10px;height:34px;color:var(--muted)}.tool-center-controls input{border:0;outline:0;background:transparent;color:var(--ink);width:220px}.tool-center-group{margin:0 0 27px}.tool-center-group h2{display:flex;align-items:center;gap:9px;font-size:16px;margin:0 0 13px}.tool-center-group .tool-grid{margin:0}.tool-center-group .tool-card{background:var(--surface);border:1px solid var(--line)}.platform-landing{min-height:420px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--muted)}.platform-landing>span{width:58px;height:58px;border-radius:18px;background:var(--soft);color:var(--brand);display:grid;place-items:center;margin-bottom:16px}.platform-landing small{font-size:11px;letter-spacing:1px;text-transform:uppercase}.platform-landing h1{color:var(--ink);font-size:27px;margin:10px 0}.platform-landing p{font-size:14px;margin:0 0 16px}.platform-landing>div{max-width:560px;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:15px 20px}
+
+/* 侧栏一级/二级导航（PRD 4.1–4.6）：文字占满剩余宽度，角标与展开箭头统一靠右对齐 */
+.nav-item.group .nav-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav-item.group .nav-count{margin-left:8px;flex:none}
+.nav-item.group .arrow{margin-left:6px;flex:none;display:grid;place-items:center;width:20px;height:20px;padding:0;border-radius:5px}
+.nav-item.group:hover .arrow{color:#dbe7f8}
+.history-empty .outline-btn{margin-top:12px}
+
+/* 设置入口：固定在「本地工作空间」行右侧，不再占用左侧菜单；展开与折叠都显示 */
+.sidebar .user-row .more{display:grid;margin-left:auto;flex:none}
+.window.collapsed .user-row .more{display:grid;margin-left:0}

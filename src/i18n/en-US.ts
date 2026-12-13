@@ -14,21 +14,26 @@ export default {
 
   nav: {
     home: 'Home',
-    toolbox: 'Toolbox',
+    toolbox: 'Tool center',
     personal: 'Personal',
-    tasks: 'Task history',
+    tasks: 'Task center',
     settings: 'Settings',
     searchTools: 'Search tools',
     moreSoon: 'More tools coming soon',
     collapse: 'Collapse sidebar',
-    expand: 'Expand sidebar'
+    expand: 'Expand sidebar',
+    allTools: 'All tools',
+    favorites: 'Favorites',
+    workflows: 'Workflows',
+    myTools: 'My tools',
+    extensions: 'Extensions'
   },
 
   topbar: {
     root: 'Office',
     home: 'Workbench',
     tool: 'Tool',
-    tasks: 'Task history',
+    tasks: 'Task center',
     about: 'About',
     localMode: 'Local mode',
     help: 'Help',
@@ -41,13 +46,40 @@ export default {
   },
 
   groups: {
-    file: 'Files',
-    image: 'Images',
-    pdf: 'PDF',
-    table: 'Tables',
-    text: 'Text',
+    file: 'File processing',
+    image: 'Image processing',
+    pdf: 'PDF & documents',
+    table: 'Tables & data',
+    text: 'Text processing',
     developer: 'Developer',
     more: 'More'
+  },
+
+  platform: {
+    badge: 'Platform'
+  },
+
+  sections: {
+    myTools: {
+      custom: { title: 'Configured tools', desc: 'Combine existing capabilities with visual settings, no code.' },
+      python: { title: 'Python script tools', desc: 'Handle complex file jobs with scripts run by the shared runner.' },
+      imported: { title: 'Imported tools', desc: 'Bring in shared tool configs after permission checks.' },
+      create: { title: 'Create a tool', desc: 'Start from a template and build your own tool.' },
+      note: 'This module ships by phase; structure and entry are available first.'
+    },
+    workflows: {
+      all: { title: 'All workflows', desc: 'Browse automation workflows available on this device.' },
+      mine: { title: 'My workflows', desc: 'Manage the workflows you created and saved.' },
+      create: { title: 'Create a workflow', desc: 'Chain tools in order to finish a whole job at once.' },
+      runs: { title: 'Workflow runs', desc: 'Review results and timing of each workflow run.' },
+      note: 'This module ships by phase; structure and entry are available first.'
+    },
+    extensions: {
+      official: { title: 'Official extensions', desc: 'Capability extensions maintained and reviewed by us.' },
+      installed: { title: 'Installed extensions', desc: 'See installed extensions and their versions.' },
+      manage: { title: 'Manage extensions', desc: 'Enable, disable or remove extensions and review permissions.' },
+      note: 'This module ships by phase; structure and entry are available first.'
+    }
   },
 
   tools: {
@@ -103,7 +135,7 @@ export default {
   },
 
   tasks: {
-    title: 'Task history',
+    title: 'Task center',
     desc: 'File jobs you have finished on this device',
     clear: 'Clear history',
     clearConfirm: 'Clear all local task records?',
@@ -116,7 +148,32 @@ export default {
     emptyDesc: 'Records appear here after a batch rename or similar job.',
     openOutput: 'Open output folder',
     footTitle: 'History stays on this device',
-    footDesc: 'Nothing is uploaded to any server, and you can clear it anytime.'
+    footDesc: 'Nothing is uploaded to any server, and you can clear it anytime.',
+    sections: {
+      running: { title: 'Running', desc: 'Jobs currently executing, cancelable at any time.' },
+      history: { title: 'History', desc: 'File jobs you have finished on this device.' },
+      failed: { title: 'Failed', desc: 'Jobs that failed, review the reason and retry.' },
+      detail: { title: 'Task detail', desc: 'Per-file results of a single task.' }
+      ,
+      note: 'This module ships by phase; structure and entry are available first.'
+    },
+    detailPick: 'Pick a task to see details',
+    detailPickDesc: 'Choose from recent tasks below, or open a record from the history.',
+    detailNoItems: 'No per-file records',
+    detailBack: 'Back to history',
+    detailTask: 'Task',
+    detailCreated: 'Created',
+    detailStatus: 'Status',
+    detailFiles: 'Files',
+    detailOutput: 'Output folder'
+  },
+
+  favorites: {
+    title: 'Favorites',
+    desc: 'Keep frequently used tools one click away.',
+    empty: 'No favorites yet',
+    emptyDesc: 'Favorites arrive together with the tool center upgrade. For now, use all tools directly from the tool center.',
+    go: 'Go to tool center'
   },
 
   about: {

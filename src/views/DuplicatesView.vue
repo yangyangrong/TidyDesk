@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
+import { submitTask, cancelManagedTask, fetchTask } from '../services/task';
 import { listen } from '@tauri-apps/api/event';
 import {
   ChevronRight, Info, FolderOpen, ArrowRight, Check, AlertTriangle, ShieldCheck,
@@ -24,6 +25,8 @@ const progress = ref({ completed: 0, total: 0, current: '' });
 const lastManifest = ref('');
 const quarantineDone = ref<QuarantineResult | null>(null);
 let unlisten: (() => void) | undefined;
+let unlistenResult: (() => void) | undefined;
+let currentTaskId = '';
 
 const totalFiles = computed(() => result.value?.totalFiles ?? 0);
 const duplicateGroups = computed(() => result.value?.duplicateGroups ?? 0);
@@ -115,19 +118,43 @@ async function quarantine() {
   if (!files.length) return;
   if (!confirm(`将把 ${files.length} 个重复文件移动到「TidyDesk 隔离文件夹」。\n\n不会永久删除，之后可从隔离记录撤回。继续吗？`)) return;
   busy.value = true;
-  try {
-    const res = await invoke<QuarantineResult>('quarantine_files', {
-      req: { files, quarantineDir: '' },
-    });
-    quarantineDone.value = res;
-    if (res.manifestPath) lastManifest.value = res.manifestPath;
-    notice.value = `已隔离 ${res.moved} 个文件${res.failed ? `，失败 ${res.failed} 个` : ''}。可通过「撤回」恢复。`;
+  currentTaskId = `quarantine-${Date.now()}`;
+  // 隔离根目录：优先用扫描位置，模块会在其下建「TidyDesk 隔离文件夹」
+  const base = dirs.value[0] || files[0].replace(/[\\/][^\\/]+$/, '');
+  unlistenResult?.();
+  unlistenResult = await listen<any>(TAURI_EVENTS.TASK_RESULT, async (e) => {
+    if (e.payload?.taskId !== currentTaskId || !e.payload?.managed) return;
+    const detail = await fetchTask(currentTaskId);
+    const task = detail?.task;
+    const manifestPath = String((e.payload?.metrics as any)?.manifestPath ?? '');
+    quarantineDone.value = {
+      taskId: currentTaskId,
+      moved: task?.succeeded ?? 0,
+      failed: task?.failed ?? 0,
+      manifestPath,
+      errors: [],
+    } as QuarantineResult;
+    if (manifestPath) lastManifest.value = manifestPath;
+    notice.value = `已隔离 ${task?.succeeded ?? 0} 个文件${task?.failed ? `，失败 ${task.failed} 个` : ''}。可通过「撤回」恢复。`;
     // 从结果里移除已隔离项
     removeMovedFromResult(files);
+    busy.value = false;
+    unlistenResult?.();
+    unlistenResult = undefined;
+  });
+  try {
+    await submitTask({
+      toolId: 'duplicates',
+      inputs: files,
+      outputDir: base,
+      taskId: currentTaskId,
+      options: {},
+    });
   } catch (e) {
     notice.value = '隔离失败：' + String(e);
-  } finally {
     busy.value = false;
+    unlistenResult?.();
+    unlistenResult = undefined;
   }
 }
 
@@ -180,7 +207,7 @@ function clear() {
   dirs.value = []; result.value = null; keep.value = {}; checked.value = {};
   notice.value = ''; lastManifest.value = ''; quarantineDone.value = null;
 }
-onBeforeUnmount(() => unlisten?.());
+onBeforeUnmount(() => { unlisten?.(); unlistenResult?.(); });
 </script>
 
 <template>

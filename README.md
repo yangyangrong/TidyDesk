@@ -16,10 +16,10 @@ TidyDesk 是面向个人办公与开发场景的 Windows + macOS 本地桌面工
 
 - 首页、工具中心、一级/二级分类导航、全局搜索、浅色/深色/跟随系统主题。
 - Rust 工具注册中心；统一任务提交、进度/结果事件及 SQLite 任务记录。
-- 批量重命名、文件分类整理、图片压缩接入统一任务执行链路。
-- 其他已实现工具暂时保留兼容入口，按 adapter 逐步迁移。
+- 8 个已实现工具（重命名、文件整理、重复文件隔离、图片压缩/转换/水印/证件照、PDF 合并）全部经 `submit_task` 统一执行，任务中心可见、可取消。
+- 会改动文件的执行命令不再对外暴露，前端只保留只读查询与系统动作，杜绝绕过任务中心。
 - 已按技术文档预留 `python-runtime/`、`builtin-tools/`、`extensions/` 目录并写明职责与协议，实现按阶段推进。
-- Vue 前端生产构建已通过；Tauri 桌面开发窗口已在本机编译启动。
+- Vue 前端生产构建已通过；Tauri 桌面开发窗口已在本机编译启动；`cargo test` 覆盖注册中心与分派表约束。
 - GitHub Actions 发布流程已放入 `.github/workflows/release.yml`：推送 `v*` 版本 tag 后，会在 GitHub 云端构建 Windows `.exe`/`.msi` 与 macOS `.dmg`，生成草稿 Release。审核并发布后，用户可从 [GitHub 最新正式版](https://github.com/yangyangrong/TidyDesk/releases/latest)下载安装。当前尚未实现应用内自动更新。
 
 ## 项目目录

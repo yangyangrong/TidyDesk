@@ -14,21 +14,26 @@ export default {
 
   nav: {
     home: '首页',
-    toolbox: '工具箱',
+    toolbox: '工具中心',
     personal: '个人',
-    tasks: '任务记录',
+    tasks: '任务中心',
     settings: '设置',
     searchTools: '搜索工具',
     moreSoon: '更多工具即将推出',
     collapse: '收起侧栏',
-    expand: '展开侧栏'
+    expand: '展开侧栏',
+    allTools: '全部工具',
+    favorites: '我的收藏',
+    workflows: '自动化工作流',
+    myTools: '我的工具',
+    extensions: '扩展中心'
   },
 
   topbar: {
     root: '轻办公',
     home: '工作台',
     tool: '工具',
-    tasks: '任务记录',
+    tasks: '任务中心',
     about: '关于',
     localMode: '本地模式',
     help: '帮助',
@@ -42,12 +47,39 @@ export default {
 
   groups: {
     file: '文件处理',
-    image: '图片工具',
-    pdf: 'PDF 工具',
+    image: '图片处理',
+    pdf: 'PDF 与文档',
     table: '表格与数据',
-    text: '文本工具',
+    text: '文本处理',
     developer: '开发辅助',
     more: '更多工具'
+  },
+
+  platform: {
+    badge: '平台模块'
+  },
+
+  sections: {
+    myTools: {
+      custom: { title: '自定义配置工具', desc: '用可视化配置组合已有能力，不用写代码。' },
+      python: { title: 'Python 脚本工具', desc: '用脚本处理复杂文件任务，由统一 Runner 执行。' },
+      imported: { title: '导入的工具', desc: '导入他人分享的工具配置，经权限检查后使用。' },
+      create: { title: '创建工具', desc: '从模板开始，创建一个属于自己的工具。' },
+      note: '该模块按阶段规划推进，当前先提供结构与入口。'
+    },
+    workflows: {
+      all: { title: '全部工作流', desc: '浏览本机可用的自动化工作流。' },
+      mine: { title: '我的工作流', desc: '管理你创建和保存的工作流。' },
+      create: { title: '创建工作流', desc: '把多个工具按顺序串起来，一次完成整套操作。' },
+      runs: { title: '工作流运行记录', desc: '查看每次工作流执行的结果与耗时。' },
+      note: '该模块按阶段规划推进，当前先提供结构与入口。'
+    },
+    extensions: {
+      official: { title: '官方扩展', desc: '由官方维护并审核的能力扩展。' },
+      installed: { title: '已安装扩展', desc: '查看本机已安装的扩展及其版本。' },
+      manage: { title: '扩展管理', desc: '启用、停用或卸载扩展，并查看权限声明。' },
+      note: '该模块按阶段规划推进，当前先提供结构与入口。'
+    }
   },
 
   tools: {
@@ -103,7 +135,7 @@ export default {
   },
 
   tasks: {
-    title: '任务记录',
+    title: '任务中心',
     desc: '查看你在本机完成的文件处理任务',
     clear: '清除记录',
     clearConfirm: '清除全部本地任务记录？',
@@ -116,7 +148,32 @@ export default {
     emptyDesc: '完成批量重命名等操作后，记录会出现在这里。',
     openOutput: '打开输出目录',
     footTitle: '任务记录保存在本机',
-    footDesc: '这些信息不会上传到任何服务器，你可以随时清除。'
+    footDesc: '这些信息不会上传到任何服务器，你可以随时清除。',
+    sections: {
+      running: { title: '正在运行', desc: '当前正在执行的工具任务，可随时取消。' },
+      history: { title: '执行历史', desc: '查看你在本机完成的文件处理任务。' },
+      failed: { title: '失败任务', desc: '执行失败的任务，可查看失败原因后重试。' },
+      detail: { title: '任务详情', desc: '查看单个任务的逐项处理结果。' }
+      ,
+      note: '该模块按阶段规划推进，当前先提供结构与入口。'
+    },
+    detailPick: '选择一条任务查看详情',
+    detailPickDesc: '从下方最近任务中选择，或回到执行历史点击「详情」。',
+    detailNoItems: '没有逐项记录',
+    detailBack: '返回执行历史',
+    detailTask: '任务',
+    detailCreated: '创建时间',
+    detailStatus: '状态',
+    detailFiles: '文件数',
+    detailOutput: '输出目录'
+  },
+
+  favorites: {
+    title: '我的收藏',
+    desc: '收藏常用工具，随时快速打开。',
+    empty: '还没有收藏的工具',
+    emptyDesc: '收藏功能会随工具中心完善一起开放，现在可以先从工具中心直接使用全部工具。',
+    go: '去工具中心'
   },
 
   about: {

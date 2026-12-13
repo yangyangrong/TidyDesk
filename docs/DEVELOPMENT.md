@@ -68,13 +68,19 @@ Tauri 只编译 `src-tauri/` 这一个 crate。把 Rust 模块移出 `src-tauri/
 ## 新增一个工具的固定流程
 
 1. **写规格**：在 `builtin-tools/<分类>/` 下补 `README` 或 `<tool-id>.md`，明确输入、输出、进度、取消、错误码。
-2. **注册**：在 `src-tauri/src/registry.rs` 的 `TOOLS` 中加入 `ToolManifest`（id、分类、版本、来源、executor、能力）。
+2. **注册**：在 `src-tauri/src/registry.rs` 的 `TOOLS` 中加入 `ToolManifest`（id、分类、版本、来源、executor、**task_runner**）。
 3. **实现**：在 `src-tauri/src/` 新建模块，写处理逻辑，**不要自己开线程池或自己写库**。
-4. **接入任务中心**：在 `task.rs` 的 runner 分派表中加一个分支，复用 `TaskRequest` → `TaskResult`，进度用 `EVENT_TASK_PROGRESS` 上报。
+4. **接入任务中心**：在 `task.rs` 的 `execute_runner` 加一个分支，并在 `SUPPORTED_RUNNERS` 里登记 key；复用 `TaskRequest` → `RunOutcome`，进度用 `EVENT_TASK_PROGRESS` 上报。
 5. **写页面**：在 `src/views/` 新建工作台视图，路由挂到 `src/router/index.ts`，i18n 补 `tools.<id>.name/description`。
-6. **验证**：`npm run build` 通过；桌面端跑一次真实文件；任务中心能看到记录；取消可用。
+6. **验证**：`npm run build` + `cargo test` 通过；桌面端跑一次真实文件；任务中心能看到记录；取消可用。
 
-> 关键红线：**任何工具都不能绕过任务中心直接执行**（TDD §7）。目前 `duplicates`、`image-convert`、`image-watermark`、`image-portrait-bg`、`pdf-merge` 仍是直连原生命令，属待迁移项。
+> **架构红线：任何会改动文件的操作都必须走 `submit_task`，不允许前端直连工具原生命令。**
+> 这条现在由测试守护（`cargo test`）：
+> - `enabled_tools_must_declare_task_runner`：启用的工具必须有 runner key；
+> - `registry_runners_are_all_implemented`：runner key 必须在分派表里实现；
+> - `task_runner_keys_are_unique`、`category_ids_are_unique`：key 不重复。
+>
+> 例外说明：只读查询（`probe_*` / `estimate_*` / `scan_*` / `preview_*` / `export_*`）与「撤销隔离」这类回滚动作不产生输出目录，仍以普通命令暴露，不进任务中心。
 
 ## 常用命令
 
@@ -91,12 +97,13 @@ npm run tauri build    # 打安装包，产物在 src-tauri/target/release/bundl
 | 能力 | 状态 |
 |---|---|
 | 注册中心、分类、搜索 | ✅ |
-| 统一任务中心（提交/进度/取消/历史） | ⚠️ 部分工具接入 |
-| 批量重命名、文件整理、图片压缩 | ✅ 已接入 |
-| 重复文件、图片转换/水印/证件照、PDF 合并 | ⚠️ 已实现但未接入任务中心 |
+| 统一任务中心（提交/进度/取消/历史/详情） | ✅ 8 个已实现工具全部接入 |
+| 批量重命名、文件整理、图片压缩 | ✅ 走统一执行器 |
+| 重复文件隔离、图片转换/水印/证件照、PDF 合并 | ✅ 已迁入统一执行器 |
+| 执行命令不再对外暴露（无旁路） | ✅ 只保留只读查询与系统动作 |
 | 设置持久化到 SQLite | ❌ 仍用 localStorage |
 | 收藏、启用/停用、工具详情页 | ❌ |
-| 任务详情、日志、失败重试 | ❌ |
+| 任务日志、失败重试 | ❌ |
 | 配置式自定义工具 | ❌ 阶段四 |
 | Python Runner | ❌ 阶段五，目录已预留 |
 | 工作流引擎与编辑器 | ❌ 阶段五 |

@@ -56,12 +56,12 @@ pub fn tools() -> Vec<ToolManifest> {
     vec![
         ToolManifest { id: "rename", name_key: "tools.rename.name", description_key: "tools.rename.description", category_key: "file", view_key: "rename", version: "1.0.0", source: "builtin", executor: "rust", task_runner: "rename", enabled: true, capabilities: FILE_IO, aliases: &["改名", "序号", "rename"] },
         ToolManifest { id: "organize", name_key: "tools.organize.name", description_key: "tools.organize.description", category_key: "file", view_key: "organize", version: "1.0.0", source: "builtin", executor: "rust", task_runner: "organize", enabled: true, capabilities: FILE_IO, aliases: &["整理文件", "organize"] },
-        ToolManifest { id: "duplicates", name_key: "tools.duplicates.name", description_key: "tools.duplicates.description", category_key: "file", view_key: "duplicates", version: "1.0.0", source: "builtin", executor: "rust", task_runner: "", enabled: true, capabilities: READ_FILES, aliases: &["查重", "duplicate"] },
+        ToolManifest { id: "duplicates", name_key: "tools.duplicates.name", description_key: "tools.duplicates.description", category_key: "file", view_key: "duplicates", version: "1.0.0", source: "builtin", executor: "rust", task_runner: "duplicates", enabled: true, capabilities: READ_FILES, aliases: &["查重", "duplicate"] },
         ToolManifest { id: "image-compress", name_key: "tools.image-compress.name", description_key: "tools.image-compress.description", category_key: "image", view_key: "image-compress", version: "1.0.0", source: "builtin", executor: "rust", task_runner: "image_compress", enabled: true, capabilities: FILE_IO, aliases: &["压缩图片", "compress"] },
-        ToolManifest { id: "image-convert", name_key: "tools.image-convert.name", description_key: "tools.image-convert.description", category_key: "image", view_key: "image-convert", version: "1.0.0", source: "builtin", executor: "rust", task_runner: "", enabled: true, capabilities: FILE_IO, aliases: &["图片转换", "convert"] },
-        ToolManifest { id: "image-watermark", name_key: "tools.image-watermark.name", description_key: "tools.image-watermark.description", category_key: "image", view_key: "image-watermark", version: "1.0.0", source: "builtin", executor: "rust", task_runner: "", enabled: true, capabilities: FILE_IO, aliases: &["水印", "watermark"] },
-        ToolManifest { id: "image-portrait-bg", name_key: "tools.image-portrait-bg.name", description_key: "tools.image-portrait-bg.description", category_key: "image", view_key: "image-portrait-bg", version: "1.0.0", source: "builtin", executor: "rust-onnx", task_runner: "", enabled: true, capabilities: FILE_IO, aliases: &["证件照", "换背景", "portrait"] },
-        ToolManifest { id: "pdf-merge", name_key: "tools.pdf-merge.name", description_key: "tools.pdf-merge.description", category_key: "pdf", view_key: "pdf-merge", version: "1.0.0", source: "builtin", executor: "rust", task_runner: "", enabled: true, capabilities: FILE_IO, aliases: &["合并PDF", "merge"] },
+        ToolManifest { id: "image-convert", name_key: "tools.image-convert.name", description_key: "tools.image-convert.description", category_key: "image", view_key: "image-convert", version: "1.0.0", source: "builtin", executor: "rust", task_runner: "image_convert", enabled: true, capabilities: FILE_IO, aliases: &["图片转换", "convert"] },
+        ToolManifest { id: "image-watermark", name_key: "tools.image-watermark.name", description_key: "tools.image-watermark.description", category_key: "image", view_key: "image-watermark", version: "1.0.0", source: "builtin", executor: "rust", task_runner: "image_watermark", enabled: true, capabilities: FILE_IO, aliases: &["水印", "watermark"] },
+        ToolManifest { id: "image-portrait-bg", name_key: "tools.image-portrait-bg.name", description_key: "tools.image-portrait-bg.description", category_key: "image", view_key: "image-portrait-bg", version: "1.0.0", source: "builtin", executor: "rust-onnx", task_runner: "portrait_bg", enabled: true, capabilities: FILE_IO, aliases: &["证件照", "换背景", "portrait"] },
+        ToolManifest { id: "pdf-merge", name_key: "tools.pdf-merge.name", description_key: "tools.pdf-merge.description", category_key: "pdf", view_key: "pdf-merge", version: "1.0.0", source: "builtin", executor: "rust", task_runner: "pdf_merge", enabled: true, capabilities: FILE_IO, aliases: &["合并PDF", "merge"] },
         ToolManifest { id: "pdf-split", name_key: "tools.pdf-split.name", description_key: "tools.pdf-split.description", category_key: "pdf", view_key: "pdf-split", version: "1.0.0", source: "builtin", executor: "rust", task_runner: "", enabled: false, capabilities: FILE_IO, aliases: &["拆分PDF", "split"] },
         ToolManifest { id: "excel-merge", name_key: "tools.excel-merge.name", description_key: "tools.excel-merge.description", category_key: "table", view_key: "excel-merge", version: "1.0.0", source: "builtin", executor: "rust", task_runner: "", enabled: false, capabilities: FILE_IO, aliases: &["表格合并", "excel"] },
         ToolManifest { id: "csv-clean", name_key: "tools.csv-clean.name", description_key: "tools.csv-clean.description", category_key: "table", view_key: "csv-clean", version: "1.0.0", source: "builtin", executor: "rust", task_runner: "", enabled: false, capabilities: FILE_IO, aliases: &["CSV清洗", "csv"] },
@@ -76,4 +76,39 @@ pub fn snapshot() -> RegistrySnapshot {
 
 pub fn find_tool(id: &str) -> Option<ToolManifest> {
     tools().into_iter().find(|tool| tool.id == id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 架构红线：已启用的工具必须声明 task_runner，否则前端只能绕过任务中心直连原生命令。
+    #[test]
+    fn enabled_tools_must_declare_task_runner() {
+        for tool in tools() {
+            if tool.enabled {
+                assert!(!tool.task_runner.is_empty(), "工具 {} 已启用但没有 task_runner", tool.id);
+            }
+        }
+    }
+
+    /// 一个 runner key 只能对应一个工具，避免分派表出现歧义。
+    #[test]
+    fn task_runner_keys_are_unique() {
+        let mut seen = std::collections::HashSet::new();
+        for tool in tools() {
+            if !tool.task_runner.is_empty() {
+                assert!(seen.insert(tool.task_runner), "重复的 task_runner：{}", tool.task_runner);
+            }
+        }
+    }
+
+    /// 分类 id 必须稳定且唯一，前端二级导航依赖它。
+    #[test]
+    fn category_ids_are_unique() {
+        let mut seen = std::collections::HashSet::new();
+        for category in categories() {
+            assert!(seen.insert(category.id), "重复的分类 id：{}", category.id);
+        }
+    }
 }

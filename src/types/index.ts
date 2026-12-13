@@ -185,13 +185,12 @@ export interface Settings {
 /** Tauri 命令名：Rust invoke_handler 与前端 invoke 都按此表。 */
 export const TAURI_COMMANDS = {
   SUBMIT_TASK: 'submit_task',
-  CANCEL_TASK: 'cancel_task',
+  /** 统一取消入口（任务中心持有取消标志，工具内部共享同一标志表）。 */
+  CANCEL_TASK: 'cancel_managed_task',
   LIST_TASKS: 'list_tasks',
   GET_TASK: 'get_task',
   CLEAR_TASKS: 'clear_tasks',
   REVEAL_DIRECTORY: 'reveal_directory',
-  /** 现有重命名命令，Phase 2 统一到 SUBMIT_TASK 前保持兼容。 */
-  RUN_RENAME: 'run_rename',
 } as const;
 
 /** Tauri 事件名：emit / listen 都按此表。 */

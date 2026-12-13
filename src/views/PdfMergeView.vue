@@ -1,16 +1,21 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import { open } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import { submitTask, cancelManagedTask, fetchTask } from '../services/task';
 import {
   ChevronRight, Info, FilePlus2, GripVertical, ArrowUp, ArrowDown, X,
   ShieldCheck, LoaderCircle, CheckCircle2, ExternalLink, AlertTriangle,
   FileText, LockKeyhole, ListOrdered, FolderOpen,
 } from 'lucide-vue-next';
-import type { PdfProbe, MergePdfResult } from '../types';
+import { TAURI_EVENTS, type PdfProbe, type MergePdfResult } from '../types';
 import { useAppStore } from '../stores/app';
 
 const store = useAppStore();
+let unlistenResult: (() => void) | undefined;
+let currentTaskId = '';
+onBeforeUnmount(() => { unlistenResult?.(); });
 const files = ref<PdfProbe[]>([]);
 const outputName = ref('合并文档.pdf');
 const outputDir = ref('');
@@ -99,22 +104,43 @@ async function doMerge() {
   result.value = null;
   notice.value = '';
   store.running = true;
-  try {
-    const res = await invoke<MergePdfResult>('merge_pdfs', {
-      req: {
-        files: files.value.map(f => f.path),
-        outputName: outputName.value.trim(),
-        outputDir: outputDir.value.trim(),
-        keepBookmarks: keepBookmarks.value,
-      },
-    });
-    result.value = res;
-    notice.value = `合并完成：${res.filesCount} 个文件，共 ${res.totalPages} 页。`;
-  } catch (e) {
-    notice.value = '合并失败：' + String(e);
-  } finally {
+  currentTaskId = `pdf-merge-${Date.now()}`;
+  unlistenResult?.();
+  // 只认任务中心发的 managed 结果；页数等细节从 metrics 取
+  unlistenResult = await listen<any>(TAURI_EVENTS.TASK_RESULT, async (e) => {
+    if (e.payload?.taskId !== currentTaskId || !e.payload?.managed) return;
+    const detail = await fetchTask(currentTaskId);
+    const task = detail?.task;
+    const metrics = (e.payload?.metrics ?? {}) as { outputPath?: string; totalPages?: number; bytes?: number };
+    result.value = {
+      taskId: currentTaskId,
+      outputPath: metrics.outputPath ?? '',
+      outputDir: task?.outputDir ?? outputDir.value,
+      filesCount: task?.succeeded ?? 0,
+      totalPages: metrics.totalPages ?? 0,
+      bytes: metrics.bytes ?? 0,
+      segments: [],
+    } as MergePdfResult;
+    notice.value = `合并完成：${task?.succeeded ?? 0} 个文件，共 ${metrics.totalPages ?? 0} 页。`;
     busy.value = false;
     store.running = false;
+    unlistenResult?.();
+    unlistenResult = undefined;
+  });
+  try {
+    await submitTask({
+      toolId: 'pdf-merge',
+      inputs: files.value.map(f => f.path),
+      outputDir: outputDir.value.trim(),
+      taskId: currentTaskId,
+      options: { outputName: outputName.value.trim(), keepBookmarks: keepBookmarks.value },
+    });
+  } catch (e) {
+    notice.value = '合并失败：' + String(e);
+    busy.value = false;
+    store.running = false;
+    unlistenResult?.();
+    unlistenResult = undefined;
   }
 }
 

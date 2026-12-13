@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { open } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
+import { submitTask, cancelManagedTask, fetchTask } from '../services/task';
 import { listen } from '@tauri-apps/api/event';
 import {
   ChevronRight, Info, FolderOpen, Upload, Trash2, Plus, RotateCcw, ShieldCheck,
@@ -40,6 +41,7 @@ const estimating = ref(false);
 const estimateError = ref('');
 
 let unlisten: (() => void) | null = null;
+let unlistenResult: (() => void) | null = null;
 let currentTaskId = '';
 let estimateTimer: number | undefined;
 
@@ -156,6 +158,7 @@ async function run() {
   currentTaskId = `convert-${Date.now()}`;
   progress.value = { completed: 0, total: items.value.length, current: '' };
   if (unlisten) unlisten();
+  if (unlistenResult) unlistenResult();
   unlisten = await listen<any>(TAURI_EVENTS.TASK_PROGRESS, (e) => {
     if (e.payload?.taskId !== currentTaskId) return;
     progress.value = {
@@ -164,36 +167,51 @@ async function run() {
       current: e.payload.current,
     };
   });
-  try {
-    const r = await invoke<ConvertResult>('convert_images', {
-      req: {
-        files: items.value.map((i) => i.path),
-        outputDir: outputDir.value,
-        taskId: currentTaskId,
-        ...settings.value,
-      },
-    });
-    result.value = r;
-    errors.value = r.errors;
-  } catch (e) {
-    errors.value = [{ file: '', code: 'UNKNOWN', message: String(e) }];
-  } finally {
+  // 只认任务中心发的 managed 结果，避免工具自身事件与入库状态竞态
+  unlistenResult = await listen<any>(TAURI_EVENTS.TASK_RESULT, async (e) => {
+    if (e.payload?.taskId !== currentTaskId || !e.payload?.managed) return;
+    const detail = await fetchTask(currentTaskId);
+    const task = detail?.task;
+    result.value = {
+      taskId: currentTaskId,
+      outputDir: task?.outputDir ?? outputDir.value,
+      total: task?.total ?? 0,
+      succeeded: task?.succeeded ?? 0,
+      failed: task?.failed ?? 0,
+      skipped: task?.skipped ?? 0,
+      errors: [],
+      outputs: [],
+    } as ConvertResult;
     busy.value = false;
     done.value = true;
-    if (unlisten) {
-      unlisten();
-      unlisten = null;
-    }
+    if (unlisten) { unlisten(); unlisten = null; }
+    if (unlistenResult) { unlistenResult(); unlistenResult = null; }
+  });
+  try {
+    await submitTask({
+      toolId: 'image-convert',
+      inputs: items.value.map((i) => i.path),
+      outputDir: outputDir.value,
+      taskId: currentTaskId,
+      options: { ...settings.value },
+    });
+  } catch (e) {
+    errors.value = [{ file: '', code: 'UNKNOWN', message: String(e) }];
+    busy.value = false;
+    done.value = true;
+    if (unlisten) { unlisten(); unlisten = null; }
+    if (unlistenResult) { unlistenResult(); unlistenResult = null; }
   }
 }
 
 async function cancel() {
-  if (currentTaskId) await invoke('cancel_task', { taskId: currentTaskId });
+  if (currentTaskId) await cancelManagedTask(currentTaskId);
 }
 
 onBeforeUnmount(() => {
   window.clearTimeout(estimateTimer);
   if (unlisten) unlisten();
+  if (unlistenResult) unlistenResult();
 });
 </script>
 

@@ -1,14 +1,27 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { useAppStore } from '../stores/app';
 import { useI18n } from 'vue-i18n';
 import { Clock3, CheckCircle2, FolderOpen, Trash2, Files, Inbox, XCircle, ChevronDown } from 'lucide-vue-next';
 import { invoke } from '@tauri-apps/api/core';
 import { statusLabel } from '../i18n';
-import { onMounted, ref } from 'vue';
+import { onMounted } from 'vue';
 import type { TaskItem } from '../types';
 
 const store = useAppStore();
+const route = useRoute();
 const { t } = useI18n();
+/** PRD 4.6：正在运行 / 执行历史 / 失败任务 */
+const section = computed(() => String(route.params.section || 'history'));
+const visible = computed(() => store.tasks.filter(task =>
+  section.value === 'running' ? task.status === 'pending' || task.status === 'running'
+    : section.value === 'failed' ? task.status === 'failed'
+      : true
+));
+const heading = computed(() => t(`tasks.sections.${section.value}.title`));
+const description = computed(() => t(`tasks.sections.${section.value}.desc`));
+
 async function clear() { if (confirm(t('tasks.clearConfirm'))) { await invoke('clear_tasks'); await store.refreshTasks(); } }
 const selected = ref<string | null>(null);
 const details = ref<TaskItem[]>([]);
@@ -30,11 +43,11 @@ onMounted(() => store.refreshTasks());
   <div class="page-content secondary-page">
     <div class="secondary-title">
       <div>
-        <div class="crumb-line"><span>{{ t('nav.personal') }}</span></div>
-        <h1>{{ t('tasks.title') }}</h1>
-        <p>{{ t('tasks.desc') }}</p>
+        <div class="crumb-line"><span>{{ t('nav.tasks') }}</span></div>
+        <h1>{{ heading }}</h1>
+        <p>{{ description }}</p>
       </div>
-      <button v-if="store.tasks.length" class="outline-btn" @click="clear"><Trash2 :size="15"/> {{ t('tasks.clear') }}</button>
+      <button v-if="section==='history' && store.tasks.length" class="outline-btn" @click="clear"><Trash2 :size="15"/> {{ t('tasks.clear') }}</button>
     </div>
     <div class="task-summary">
       <div><span class="summary-icon blue"><Clock3/></span><span><small>{{ t('tasks.summaryAll') }}</small><b>{{ store.tasks.length }}</b></span></div>
@@ -43,13 +56,13 @@ onMounted(() => store.refreshTasks());
     </div>
     <div class="history-card">
       <div class="history-head"><b>{{ t('tasks.recentTitle') }}</b><span>{{ t('tasks.recentDesc') }}</span></div>
-      <div v-if="!store.tasks.length" class="history-empty">
+      <div v-if="!visible.length" class="history-empty">
         <div><Inbox :size="25"/></div>
         <b>{{ t('tasks.empty') }}</b>
         <p>{{ t('tasks.emptyDesc') }}</p>
       </div>
       <div v-else class="history-list">
-        <article v-for="task in store.tasks" :key="task.id" class="history-entry">
+        <article v-for="task in visible" :key="task.id" class="history-entry">
         <div class="history-row">
           <div class="history-file-icon"><Files :size="19"/></div>
           <div class="history-main">
@@ -67,7 +80,7 @@ onMounted(() => store.refreshTasks());
         </div>
         <div v-if="selected===task.id" class="task-detail-list">
           <p v-if="detailError">{{ detailError }}</p>
-          <p v-else-if="!details.length">暂无逐项记录</p>
+          <p v-else-if="!details.length">{{ t('tasks.detailNoItems') }}</p>
           <div v-for="item in details" :key="item.taskId+item.inputName" class="task-detail-row">
             <span>{{ item.inputName }}</span><b>{{ item.status }}</b><small v-if="item.message">{{ item.message }}</small>
           </div>

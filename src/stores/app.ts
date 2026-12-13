@@ -60,7 +60,8 @@ export const useAppStore = defineStore('app', () => {
     const tool = tools.value.find(x => x.id === id);
     if (!tool) return;
     activeTool.value = id;
-    expanded.value = tool.categoryKey;
+    // 侧栏一级分组 key 是 'tools'，工具工作台打开时保持「工具中心」展开
+    expanded.value = 'tools';
     page.value = tool.status === 'ready' ? 'tool' : 'coming';
     query.value = '';
   }

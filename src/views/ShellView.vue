@@ -3,29 +3,97 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useAppStore } from '../stores/app';
-import { Home, Files, Image, FileText, Table2, Type, ChevronDown, ChevronRight, Clock3, Settings, Search, Sun, Moon, Command, X, Sparkles, CircleHelp, PanelLeftClose, PanelLeftOpen, WandSparkles, Workflow, Wrench, Puzzle } from 'lucide-vue-next';
+import { Home, Files, Image, FileText, Table2, Type, Code2, LayoutGrid, Star, ChevronDown, ChevronRight, Clock3, Settings, Search, Sun, Moon, Command, X, Sparkles, CircleHelp, PanelLeftClose, PanelLeftOpen, WandSparkles, Workflow, Wrench, Puzzle } from 'lucide-vue-next';
 import SettingsDialog from '../components/SettingsDialog.vue';
 
 const store = useAppStore(), router = useRouter(), route = useRoute();
 const { t } = useI18n();
 const searchOpen = ref(false), collapsed = ref(false), settingsOpen = ref(false);
-const icons: any = { Home, Files, Image, FileText, Table2, Type };
-const groups = computed(() => store.categories.map(g => ({ key: g.id, icon: g.icon, label: t(g.nameKey) })));
-const selected = computed(() => String(route.params.id || route.path.split('/').pop() || ''));
+const iconMap: Record<string, any> = { Home, Files, Image, FileText, Table2, Type, Code2, LayoutGrid, Star, Clock3, Workflow, Wrench, Puzzle, Sparkles };
+
+const activeId = computed(() => String(route.params.id || ''));
+/** 工具工作台页没有分类参数，回查工具自身分类，让侧栏二级保持高亮 */
+const activeCategory = computed(() => {
+  if (route.name === 'tool-category') return String(route.params.category || '');
+  if (route.name === 'tool' || route.name === 'coming') return store.tools.find(x => x.id === activeId.value)?.categoryKey || '';
+  return '';
+});
+
+/** PRD 4.2：工具中心二级分类 = 全部工具 + 注册中心分类 + 我的收藏 */
+const toolChildren = computed(() => [
+  { key: 'all', label: t('nav.allTools'), path: '/tools' },
+  ...store.categories.map(g => ({ key: g.id, label: t(g.nameKey), path: `/tools/${g.id}` })),
+  { key: 'favorites', label: t('nav.favorites'), path: '/tools/favorites' }
+]);
+
+/** PRD 4.1 一级导航 + 4.3/4.4/4.5/4.6 二级项 */
+const navTree = computed(() => [
+  { key: 'tools', label: t('nav.toolbox'), path: '/tools', icon: 'LayoutGrid', children: toolChildren.value },
+  {
+    key: 'workflows', label: t('nav.workflows'), path: '/workflows', icon: 'Workflow',
+    children: [
+      { key: 'all', label: t('sections.workflows.all.title'), path: '/workflows/all' },
+      { key: 'mine', label: t('sections.workflows.mine.title'), path: '/workflows/mine' },
+      { key: 'create', label: t('sections.workflows.create.title'), path: '/workflows/create' },
+      { key: 'runs', label: t('sections.workflows.runs.title'), path: '/workflows/runs' }
+    ]
+  },
+  {
+    key: 'my-tools', label: t('nav.myTools'), path: '/my-tools', icon: 'Wrench',
+    children: [
+      { key: 'custom', label: t('sections.myTools.custom.title'), path: '/my-tools/custom' },
+      { key: 'python', label: t('sections.myTools.python.title'), path: '/my-tools/python' },
+      { key: 'imported', label: t('sections.myTools.imported.title'), path: '/my-tools/imported' },
+      { key: 'create', label: t('sections.myTools.create.title'), path: '/my-tools/create' }
+    ]
+  },
+  {
+    key: 'extensions', label: t('nav.extensions'), path: '/extensions', icon: 'Puzzle',
+    children: [
+      { key: 'official', label: t('sections.extensions.official.title'), path: '/extensions/official' },
+      { key: 'installed', label: t('sections.extensions.installed.title'), path: '/extensions/installed' },
+      { key: 'manage', label: t('sections.extensions.manage.title'), path: '/extensions/manage' }
+    ]
+  },
+  {
+    key: 'tasks', label: t('nav.tasks'), path: '/tasks', icon: 'Clock3',
+    children: [
+      { key: 'running', label: t('tasks.sections.running.title'), path: '/tasks/running' },
+      { key: 'history', label: t('tasks.sections.history.title'), path: '/tasks/history' },
+      { key: 'failed', label: t('tasks.sections.failed.title'), path: '/tasks/failed' },
+      { key: 'detail', label: t('tasks.sections.detail.title'), path: '/tasks/detail' }
+    ]
+  }
+]);
+
+const runningCount = computed(() => store.tasks.filter(x => x.status === 'running' || x.status === 'pending').length);
 const crumbLabel = computed(() => {
-  if (store.page === 'home') return t('topbar.home');
-  if (store.page === 'tools') return t('nav.toolbox');
-  if (store.page === 'tool') return store.tools.find(x => x.id === selected.value)?.name || t('topbar.tool');
-  if (store.page === 'tasks') return t('nav.tasks');
-  if (store.page === 'about') return t('topbar.about');
+  if (route.path === '/') return t('topbar.home');
+  for (const g of navTree.value) {
+    if (route.path === g.path) return g.label;
+    const hit = g.children.find(c => c.path === route.path);
+    if (hit) return hit.label;
+  }
+  if (route.name === 'tool' || route.name === 'coming') return store.tools.find(x => x.id === activeId.value)?.name || t('topbar.tool');
+  if (route.name === 'task-detail') return t('tasks.sections.detail.title');
+  if (route.name === 'about') return t('topbar.about');
   return t('topbar.tool');
 });
 
-function toggle(key: string) { store.expanded = store.expanded === key ? '' : key }
-function open(id: string) { store.openTool(id); router.push(store.page === 'tool' ? `/tool/${id}` : `/coming/${id}`) }
-function nav(p: 'home' | 'tools' | 'tasks' | 'about' | 'workflows' | 'my-tools' | 'extensions') { store.navigate(p); router.push(p === 'home' ? '/' : `/${p}`) }
+function childActive(groupKey: string, child: { key: string; path: string }) {
+  if (route.path === child.path) return true;
+  return groupKey === 'tools' && !!activeCategory.value && child.key === activeCategory.value;
+}
+function go(path: string) { if (route.path !== path) router.push(path); }
+/** 整行都可点击：收起态点一次 = 展开并进入该模块默认页；已展开再点 = 收起 */
+function enterGroup(g: { key: string; path: string }) {
+  if (store.expanded === g.key) { store.expanded = ''; return }
+  store.expanded = g.key;
+  go(g.path);
+}
 function doSearch() { searchOpen.value = true; setTimeout(() => document.querySelector<HTMLInputElement>('#global-search')?.focus(), 0) }
 function openSettings() { settingsOpen.value = true }
+function openTool(id: string) { store.openTool(id); router.push(store.page === 'tool' ? `/tool/${id}` : `/coming/${id}`); searchOpen.value = false }
 
 function onKey(e: KeyboardEvent) {
   const mod = e.metaKey || e.ctrlKey;
@@ -53,14 +121,19 @@ onMounted(async () => {
 });
 onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); unlisten.forEach(stop => stop()) });
 
-watch(() => route.path, () => {
-  if (route.path.startsWith('/tool/')) store.openTool(String(route.params.id || route.path.split('/').pop() || ''));
+/** 路由变化时同步：展开所属一级分组 + 维护旧 page 状态（部分页面仍依赖它） */
+watch(() => route.path, path => {
+  if (path.startsWith('/tool/')) store.openTool(activeId.value);
   else if (route.name === 'home') store.page = 'home';
-  else if (route.name === 'tasks') store.page = 'tasks';
-  else if (route.name === 'tools') store.page = 'tools';
+  else if (route.name === 'tools' || route.name === 'tool-category' || route.name === 'tool-favorites') store.page = 'tools';
+  else if (route.name === 'tasks' || route.name === 'task-detail') store.page = 'tasks';
   else if (route.name === 'about') store.page = 'about';
   else if (route.name === 'coming') store.page = 'coming';
-});
+
+  const group = navTree.value.find(g => path === g.path || path.startsWith(`${g.path}/`));
+  if (group) store.expanded = group.key;
+}, { immediate: true });
+
 function changeTheme() {
   store.theme = store.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = store.theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : store.theme;
@@ -79,26 +152,19 @@ function changeTheme() {
       </div>
       <button class="search-trigger" @click="doSearch"><Search :size="16"/><span>{{ t('nav.searchTools') }}</span><kbd>⌘ K</kbd></button>
       <div class="nav-scroll">
-        <button class="nav-item" :class="{active:store.page==='home'}" @click="nav('home')"><Home :size="17"/>{{ t('nav.home') }}</button>
-        <button class="nav-item" :class="{active:store.page==='tools'}" @click="nav('tools')"><Sparkles :size="17"/>{{ t('nav.toolbox') }}</button>
-        <div class="nav-caption">{{ t('nav.toolbox') }}</div>
-        <section v-for="g in groups" :key="g.key" class="nav-group">
-          <button class="nav-item group" :class="{expanded:store.expanded===g.key}" @click="toggle(g.key)">
-            <component :is="icons[g.icon]||Sparkles" :size="17"/><span>{{ g.label }}</span>
-            <component :is="store.expanded===g.key?ChevronDown:ChevronRight" class="arrow" :size="15"/>
+        <button class="nav-item" :class="{active:route.path==='/'}" @click="go('/')"><Home :size="17"/>{{ t('nav.home') }}</button>
+        <section v-for="g in navTree" :key="g.key" class="nav-group">
+          <button class="nav-item group" :class="{expanded:store.expanded===g.key}" @click="enterGroup(g)">
+            <component :is="iconMap[g.icon]||Sparkles" :size="17"/><span class="nav-label">{{ g.label }}</span>
+            <span v-if="g.key==='tasks' && runningCount" class="nav-count">{{ runningCount }}</span>
+            <span class="arrow"><component :is="store.expanded===g.key?ChevronDown:ChevronRight" :size="15"/></span>
           </button>
           <div v-if="store.expanded===g.key" class="subnav">
-            <button v-for="tool in store.tools.filter(x=>x.categoryKey===g.key)" :key="tool.id" class="sub-item" :class="{selected:selected===tool.id}" @click="open(tool.id)">
-              <span class="sub-dot"></span>{{ tool.name }}<span v-if="tool.status==='coming'" class="soon-dot"></span>
+            <button v-for="c in g.children" :key="c.key" class="sub-item" :class="{selected:childActive(g.key,c)}" @click="go(c.path)">
+              <span class="sub-dot"></span>{{ c.label }}
             </button>
-            <button v-if="!store.tools.some(x=>x.categoryKey===g.key)" class="sub-item muted">{{ t('nav.moreSoon') }}</button>
           </div>
         </section>
-        <div class="nav-caption separated">{{ t('nav.personal') }}</div>
-        <button class="nav-item" :class="{active:route.name==='workflows'}" @click="nav('workflows')"><Workflow :size="17"/>自动化工作流</button>
-        <button class="nav-item" :class="{active:route.name==='my-tools'}" @click="nav('my-tools')"><Wrench :size="17"/>我的工具</button>
-        <button class="nav-item" :class="{active:route.name==='extensions'}" @click="nav('extensions')"><Puzzle :size="17"/>扩展中心</button>
-        <button class="nav-item" :class="{active:store.page==='tasks'}" @click="nav('tasks')"><Clock3 :size="17"/>{{ t('nav.tasks') }}<span v-if="store.tasks.length" class="nav-count">{{ store.tasks.length }}</span></button>
       </div>
       <div class="sidebar-bottom">
         <div class="user-row">
@@ -126,13 +192,13 @@ function changeTheme() {
       <div class="search-modal">
         <div class="modal-search">
           <Search :size="19"/>
-          <input id="global-search" v-model="store.query" :placeholder="t('search.placeholder')" @keydown.enter="store.filteredTools[0]&&open(store.filteredTools[0].id)">
+          <input id="global-search" v-model="store.query" :placeholder="t('search.placeholder')" @keydown.enter="store.filteredTools[0]&&openTool(store.filteredTools[0].id)">
           <kbd>ESC</kbd>
           <button @click="searchOpen=false"><X :size="16"/></button>
         </div>
         <div class="search-results">
-          <button v-for="tool in store.filteredTools" :key="tool.id" @click="open(tool.id);searchOpen=false">
-            <span class="result-icon"><component :is="icons[store.categories.find(g=>g.id===tool.categoryKey)?.icon||'Files']||Files" :size="16"/></span>
+          <button v-for="tool in store.filteredTools" :key="tool.id" @click="openTool(tool.id)">
+            <span class="result-icon"><component :is="iconMap[store.categories.find(g=>g.id===tool.categoryKey)?.icon||'Files']||Files" :size="16"/></span>
             <span><b>{{ tool.name }}</b><small>{{ tool.category }}　·　{{ tool.description }}</small></span>
             <span class="result-enter">↵</span>
           </button>

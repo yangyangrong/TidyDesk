@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { open } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
+import { submitTask, cancelManagedTask, fetchTask } from '../services/task';
 import { listen } from '@tauri-apps/api/event';
 import {
   ChevronRight, Info, FolderOpen, Upload, Trash2, Plus, RotateCcw, ShieldCheck,
@@ -47,6 +48,7 @@ const estimateError = ref('');
 const zoom = ref<{ src: string; label: string } | null>(null);
 
 let unlisten: (() => void) | null = null;
+let unlistenResult: (() => void) | null = null;
 let currentTaskId = '';
 let estimateTimer: number | undefined;
 
@@ -197,6 +199,7 @@ async function run() {
   currentTaskId = `watermark-${Date.now()}`;
   progress.value = { completed: 0, total: items.value.length, current: '' };
   if (unlisten) unlisten();
+  if (unlistenResult) unlistenResult();
   unlisten = await listen<any>(TAURI_EVENTS.TASK_PROGRESS, (e) => {
     if (e.payload?.taskId !== currentTaskId) return;
     progress.value = {
@@ -205,36 +208,54 @@ async function run() {
       current: e.payload.current,
     };
   });
-  try {
-    const r = await invoke<WatermarkResult>('watermark_images', {
-      req: {
-        files: items.value.map((i) => ({ path: i.path, rotation: rotations.value[i.path] ?? 0 })),
-        outputDir: outputDir.value,
-        taskId: currentTaskId,
-        ...settings.value,
-      },
-    });
-    result.value = r;
-    errors.value = r.errors;
-  } catch (e) {
-    errors.value = [{ file: '', code: 'UNKNOWN', message: String(e) }];
-  } finally {
+  // 只认任务中心发的 managed 结果
+  unlistenResult = await listen<any>(TAURI_EVENTS.TASK_RESULT, async (e) => {
+    if (e.payload?.taskId !== currentTaskId || !e.payload?.managed) return;
+    const detail = await fetchTask(currentTaskId);
+    const task = detail?.task;
+    result.value = {
+      taskId: currentTaskId,
+      outputDir: task?.outputDir ?? outputDir.value,
+      total: task?.total ?? 0,
+      succeeded: task?.succeeded ?? 0,
+      failed: task?.failed ?? 0,
+      skipped: task?.skipped ?? 0,
+      errors: [],
+      outputs: [],
+    } as WatermarkResult;
     busy.value = false;
     done.value = true;
-    if (unlisten) {
-      unlisten();
-      unlisten = null;
-    }
+    if (unlisten) { unlisten(); unlisten = null; }
+    if (unlistenResult) { unlistenResult(); unlistenResult = null; }
+  });
+  try {
+    await submitTask({
+      toolId: 'image-watermark',
+      inputs: items.value.map((i) => i.path),
+      outputDir: outputDir.value,
+      taskId: currentTaskId,
+      options: {
+        ...settings.value,
+        rotations: items.value.map((i) => ({ path: i.path, rotation: rotations.value[i.path] ?? 0 })),
+      },
+    });
+  } catch (e) {
+    errors.value = [{ file: '', code: 'UNKNOWN', message: String(e) }];
+    busy.value = false;
+    done.value = true;
+    if (unlisten) { unlisten(); unlisten = null; }
+    if (unlistenResult) { unlistenResult(); unlistenResult = null; }
   }
 }
 
 async function cancel() {
-  if (currentTaskId) await invoke('cancel_task', { taskId: currentTaskId });
+  if (currentTaskId) await cancelManagedTask(currentTaskId);
 }
 
 onBeforeUnmount(() => {
   window.clearTimeout(estimateTimer);
   if (unlisten) unlisten();
+  if (unlistenResult) unlistenResult();
 });
 </script>
 

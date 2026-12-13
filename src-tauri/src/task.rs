@@ -3,10 +3,15 @@
 
 use crate::{
     contract::{AppError, ErrorCode, Progress, Task, TaskItem, TaskItemStatus, TaskRequest, TaskResult, TaskStatus, EVENT_TASK_PROGRESS, EVENT_TASK_RESULT},
+    duplicates,
     image_compress,
+    image_convert,
     organize,
+    pdf_merge,
+    portrait_bg,
     registry,
     storage::{TaskDetail, TaskStore},
+    watermark,
 };
 use chrono::Utc;
 use serde_json::{json, Value};
@@ -118,12 +123,23 @@ async fn run_task(app: AppHandle, store: TaskStore, task: Task, req: TaskRequest
     Ok(())
 }
 
+/// 分派表里已实现的所有 runner key。注册中心新增 key 时必须同步实现，否则测试会失败。
+pub(crate) const SUPPORTED_RUNNERS: &[&str] = &[
+    "rename", "organize", "image_compress", "duplicates",
+    "image_convert", "image_watermark", "portrait_bg", "pdf_merge",
+];
+
 async fn execute_runner(app: &AppHandle, task_id: &str, req: &TaskRequest, runner: &str, cancel: Arc<AtomicBool>) -> Result<RunOutcome, String> {
     match runner {
         "rename" => execute_rename(app.clone(), task_id.to_string(), req.clone(), cancel).await,
         "organize" => execute_organize(app.clone(), task_id.to_string(), req.clone()).await,
         "image_compress" => execute_compress(app.clone(), task_id.to_string(), req.clone()).await,
-        _ => Err(format!("未找到任务执行器：{runner}")),
+        "duplicates" => execute_duplicates(app.clone(), task_id.to_string(), req.clone()).await,
+        "image_convert" => execute_convert(app.clone(), task_id.to_string(), req.clone()).await,
+        "image_watermark" => execute_watermark(app.clone(), task_id.to_string(), req.clone()).await,
+        "portrait_bg" => execute_portrait(app.clone(), task_id.to_string(), req.clone()).await,
+        "pdf_merge" => execute_pdf_merge(app.clone(), task_id.to_string(), req.clone()).await,
+        _ => Err(format!("未找到任务执行器：{runner}（已实现：{}）", SUPPORTED_RUNNERS.join("、"))),
     }
 }
 
@@ -211,6 +227,143 @@ async fn execute_compress(app: AppHandle, task_id: String, req: TaskRequest) -> 
     Ok(RunOutcome { total: result.total, succeeded: result.succeeded, failed: result.failed, skipped: result.skipped, output_dir: result.output_dir, outputs: result.outputs, errors, items, metrics: Some(json!({"savedBytes": result.saved_bytes})) })
 }
 
+/* ==================== 已迁移工具的统一适配层 ====================
+ * 每个 adapter 只做三件事：把 TaskRequest 翻译成该工具的原生请求、
+ * 调用已有实现、把结果映射回 RunOutcome。工具本身不感知任务中心。
+ */
+
+/// 逐文件结果：成功与失败都落一条，任务详情才完整。
+fn items_from(inputs: &[String], task_id: &str, failures: &[(String, Option<ErrorCode>, String)]) -> Vec<TaskItem> {
+    inputs.iter().map(|input| {
+        let name = Path::new(input).file_name().unwrap_or_default().to_string_lossy().to_string();
+        let hit = failures.iter().find(|(file, _, _)| {
+            file == input || Path::new(file).file_name().map(|n| n.to_string_lossy().to_string()) == Some(name.clone())
+        });
+        match hit {
+            Some((_, code, message)) => TaskItem { task_id: task_id.into(), input_name: name, output_name: None, status: TaskItemStatus::Failed, code: *code, message: Some(message.clone()) },
+            None => TaskItem { task_id: task_id.into(), input_name: name, output_name: None, status: TaskItemStatus::Succeeded, code: None, message: None },
+        }
+    }).collect()
+}
+
+/// 重复文件：执行的是「把重复项移入隔离文件夹」这一步，只读扫描不进任务中心。
+async fn execute_duplicates(app: AppHandle, task_id: String, req: TaskRequest) -> Result<RunOutcome, String> {
+    let quarantine_dir = req.options.get("quarantineDir").and_then(|v| v.as_str()).map(str::to_string)
+        .unwrap_or_else(|| req.output_dir.clone());
+    emit_progress(&app, &task_id, 0, req.inputs.len(), "", 0, 0);
+    let result = duplicates::quarantine_files(duplicates::QuarantineRequest {
+        files: req.inputs.clone(), quarantine_dir: quarantine_dir.clone(), task_id: Some(task_id.clone()),
+    }).await?;
+    let mut errors = Vec::new();
+    let mut failures = Vec::new();
+    for item in &result.errors {
+        let code = parse_error_code(&item.code);
+        errors.push(AppError { code: code.unwrap_or(ErrorCode::Unknown), message: item.message.clone(), file: Some(item.file.clone()), detail: Some(item.code.clone()) });
+        failures.push((item.file.clone(), code, item.message.clone()));
+    }
+    let items = items_from(&req.inputs, &task_id, &failures);
+    emit_progress(&app, &task_id, req.inputs.len(), req.inputs.len(), "", result.moved, result.failed);
+    Ok(RunOutcome {
+        total: req.inputs.len(), succeeded: result.moved, failed: result.failed, skipped: 0,
+        output_dir: quarantine_dir, outputs: vec![result.manifest_path.clone()], errors, items,
+        metrics: Some(json!({ "moved": result.moved, "manifestPath": result.manifest_path })),
+    })
+}
+
+/// 图片格式转换
+async fn execute_convert(app: AppHandle, task_id: String, req: TaskRequest) -> Result<RunOutcome, String> {
+    let mut object = req.options.as_object().cloned().ok_or_else(|| "图片转换参数必须是对象".to_string())?;
+    object.insert("files".into(), json!(req.inputs.clone()));
+    object.insert("outputDir".into(), json!(req.output_dir));
+    object.insert("taskId".into(), json!(task_id));
+    let typed: image_convert::ConvertRequest = serde_json::from_value(Value::Object(object)).map_err(|e| format!("图片转换参数无效：{e}"))?;
+    let result = image_convert::convert_images(app, typed).await?;
+    let mut errors = Vec::new();
+    let mut failures = Vec::new();
+    for item in &result.errors {
+        let code = parse_error_code(&item.code);
+        errors.push(AppError { code: code.unwrap_or(ErrorCode::Unknown), message: item.message.clone(), file: Some(item.file.clone()), detail: Some(item.code.clone()) });
+        failures.push((item.file.clone(), code, item.message.clone()));
+    }
+    let items = items_from(&req.inputs, &task_id, &failures);
+    Ok(RunOutcome {
+        total: result.total, succeeded: result.succeeded, failed: result.failed, skipped: result.skipped,
+        output_dir: result.output_dir, outputs: result.outputs, errors, items, metrics: None,
+    })
+}
+
+/// 批量加水印：每张图可单独旋转，旋转角度随 options.rotations 传入。
+async fn execute_watermark(app: AppHandle, task_id: String, req: TaskRequest) -> Result<RunOutcome, String> {
+    let mut object = req.options.as_object().cloned().ok_or_else(|| "水印参数必须是对象".to_string())?;
+    let rotations: HashMap<String, i32> = object.remove("rotations")
+        .and_then(|value| value.as_array().cloned())
+        .map(|list| list.iter().filter_map(|item| {
+            Some((item.get("path")?.as_str()?.to_string(), item.get("rotation")?.as_i64()? as i32))
+        }).collect())
+        .unwrap_or_default();
+    let files = req.inputs.iter().map(|path| json!({ "path": path, "rotation": rotations.get(path).copied().unwrap_or(0) })).collect::<Vec<_>>();
+    object.insert("files".into(), Value::Array(files));
+    object.insert("outputDir".into(), json!(req.output_dir));
+    object.insert("taskId".into(), json!(task_id));
+    let typed: watermark::WatermarkRequest = serde_json::from_value(Value::Object(object)).map_err(|e| format!("水印参数无效：{e}"))?;
+    let result = watermark::watermark_images(app, typed).await?;
+    let mut errors = Vec::new();
+    let mut failures = Vec::new();
+    for item in &result.errors {
+        let code = parse_error_code(&item.code);
+        errors.push(AppError { code: code.unwrap_or(ErrorCode::Unknown), message: item.message.clone(), file: Some(item.file.clone()), detail: Some(item.code.clone()) });
+        failures.push((item.file.clone(), code, item.message.clone()));
+    }
+    let items = items_from(&req.inputs, &task_id, &failures);
+    Ok(RunOutcome {
+        total: result.total, succeeded: result.succeeded, failed: result.failed, skipped: result.skipped,
+        output_dir: result.output_dir, outputs: result.outputs, errors, items, metrics: None,
+    })
+}
+
+/// 证件照换背景（依赖 ONNX 模型，模型路径由工具自己解析）
+async fn execute_portrait(app: AppHandle, task_id: String, req: TaskRequest) -> Result<RunOutcome, String> {
+    let mut object = req.options.as_object().cloned().ok_or_else(|| "证件照参数必须是对象".to_string())?;
+    object.insert("files".into(), json!(req.inputs.clone()));
+    object.insert("outputDir".into(), json!(req.output_dir));
+    object.insert("taskId".into(), json!(task_id));
+    let typed: portrait_bg::PortraitRequest = serde_json::from_value(Value::Object(object)).map_err(|e| format!("证件照参数无效：{e}"))?;
+    let result = portrait_bg::change_portrait_bg(app, typed).await?;
+    let mut errors = Vec::new();
+    let mut failures = Vec::new();
+    for item in &result.errors {
+        let code = parse_error_code(&item.code);
+        errors.push(AppError { code: code.unwrap_or(ErrorCode::Unknown), message: item.message.clone(), file: Some(item.file.clone()), detail: Some(item.code.clone()) });
+        failures.push((item.file.clone(), code, item.message.clone()));
+    }
+    let items = items_from(&req.inputs, &task_id, &failures);
+    Ok(RunOutcome {
+        total: result.total, succeeded: result.succeeded, failed: result.failed, skipped: result.skipped,
+        output_dir: result.output_dir, outputs: result.outputs, errors, items, metrics: None,
+    })
+}
+
+/// PDF 合并：一次调用产出一个文件，进度按输入文件数收敛。
+async fn execute_pdf_merge(app: AppHandle, task_id: String, req: TaskRequest) -> Result<RunOutcome, String> {
+    let output_name = req.options.get("outputName").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+    let keep_bookmarks = req.options.get("keepBookmarks").and_then(|v| v.as_bool()).unwrap_or(true);
+    emit_progress(&app, &task_id, 0, req.inputs.len(), "", 0, 0);
+    let result = pdf_merge::merge_pdfs(pdf_merge::MergePdfRequest {
+        files: req.inputs.clone(), output_name, output_dir: req.output_dir.clone(), keep_bookmarks,
+    }).await?;
+    let items = req.inputs.iter().map(|input| TaskItem {
+        task_id: task_id.clone(),
+        input_name: Path::new(input).file_name().unwrap_or_default().to_string_lossy().to_string(),
+        output_name: None, status: TaskItemStatus::Succeeded, code: None, message: None,
+    }).collect();
+    emit_progress(&app, &task_id, result.files_count, result.files_count, "", result.files_count, 0);
+    Ok(RunOutcome {
+        total: result.files_count, succeeded: result.files_count, failed: 0, skipped: 0,
+        output_dir: result.output_dir, outputs: vec![result.output_path.clone()], errors: Vec::new(), items,
+        metrics: Some(json!({ "outputPath": result.output_path, "totalPages": result.total_pages, "bytes": result.bytes })),
+    })
+}
+
 fn rename_name(source: &Path, options: &RenameOptions, index: usize) -> String {
     let stem = source.file_stem().unwrap_or_default().to_string_lossy();
     let extension = source.extension().map(|e| e.to_string_lossy().to_string());
@@ -273,3 +426,35 @@ pub fn get_task(store: State<'_, TaskStore>, task_id: String) -> Result<Option<T
 #[tauri::command]
 pub fn clear_tasks(store: State<'_, TaskStore>) -> Result<(), String> { store.clear_tasks() }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 注册中心声明的 runner key 必须都在分派表里实现，否则任务会以「未找到任务执行器」失败。
+    #[test]
+    fn registry_runners_are_all_implemented() {
+        for tool in registry::tools() {
+            if !tool.task_runner.is_empty() {
+                assert!(
+                    SUPPORTED_RUNNERS.contains(&tool.task_runner),
+                    "工具 {} 的 runner「{}」没有实现",
+                    tool.id,
+                    tool.task_runner
+                );
+            }
+        }
+    }
+
+    /// 逐文件结果必须覆盖全部输入，成功项也要有记录，否则任务详情会缺行。
+    #[test]
+    fn items_cover_every_input() {
+        let inputs = vec!["/tmp/a.txt".to_string(), "/tmp/b.txt".to_string()];
+        let failures = vec![("/tmp/b.txt".to_string(), Some(ErrorCode::PermissionDenied), "拒绝访问".to_string())];
+        let items = items_from(&inputs, "t-1", &failures);
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].status, TaskItemStatus::Succeeded);
+        assert_eq!(items[1].status, TaskItemStatus::Failed);
+        assert_eq!(items[1].code, Some(ErrorCode::PermissionDenied));
+    }
+}
