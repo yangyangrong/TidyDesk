@@ -8,6 +8,9 @@ export default createRouter({
         children: [
             {path: '', name: 'home', component: () => import('../views/HomeView.vue')},
 
+            /* Markdown 编辑器：工作区型单页，不进工具中心（它不是批量任务） */
+            {path: 'markdown', name: 'markdown', component: () => import('../views/MarkdownView.vue')},
+
             /* 工具中心：全部工具 / 我的收藏 / 分类（分类 id 与注册中心保持一致） */
             {path: 'tools', name: 'tools', component: () => import('../views/ToolCenterView.vue')},
             {path: 'tools/favorites', name: 'tool-favorites', component: () => import('../views/FavoritesView.vue')},

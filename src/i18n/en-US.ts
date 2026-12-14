@@ -15,6 +15,7 @@ export default {
   nav: {
     home: 'Home',
     toolbox: 'Tool center',
+    markdown: 'Markdown',
     personal: 'Personal',
     tasks: 'Task center',
     settings: 'Settings',

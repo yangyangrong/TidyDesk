@@ -18,6 +18,7 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  PenLine,
   Puzzle,
   Search,
   Settings,
@@ -50,6 +51,7 @@ const iconMap: Record<string, any> = {
   Workflow,
   Wrench,
   Puzzle,
+  PenLine,
   Sparkles
 };
 
@@ -77,6 +79,8 @@ const toolChildren = computed(() => [
 /** PRD 4.1 一级导航 + 4.3/4.4/4.5/4.6 二级项 */
 const navTree = computed(() => [
   {key: 'tools', label: t('nav.toolbox'), path: '/tools', icon: 'LayoutGrid', children: toolChildren.value},
+  /* Markdown 编辑器是工作区型单页：没有二级项，点一下直接进 */
+  {key: 'markdown', label: t('nav.markdown'), path: '/markdown', icon: 'PenLine', children: []},
   {
     key: 'workflows', label: t('nav.workflows'), path: '/workflows', icon: 'Workflow',
     children: [
@@ -148,7 +152,14 @@ function go(path: string) {
 }
 
 /** 整行都可点击：收起态点一次 = 先展开侧栏并进入该模块默认页；展开态已展开再点 = 收起 */
-function enterGroup(g: { key: string; path: string }) {
+function enterGroup(g: { key: string; path: string; children?: unknown[] }) {
+  // 没有二级项的一级入口：只负责跳转，不出现空子菜单
+  if (g.children && g.children.length === 0) {
+    if (collapsed.value) collapsed.value = false;
+    store.expanded = g.key;
+    go(g.path);
+    return;
+  }
   if (collapsed.value) {
     collapsed.value = false;
     store.expanded = g.key;
@@ -279,9 +290,9 @@ function changeTheme() {
             <component :is="iconMap[g.icon]||Sparkles" :size="17"/>
             <span class="nav-label">{{ g.label }}</span>
             <span v-if="g.key==='tasks' && runningCount" class="nav-count">{{ runningCount }}</span>
-            <span class="arrow"><component :is="store.expanded===g.key?ChevronDown:ChevronRight" :size="15"/></span>
+            <span v-if="g.children.length" class="arrow"><component :is="store.expanded===g.key?ChevronDown:ChevronRight" :size="15"/></span>
           </button>
-          <div v-if="store.expanded===g.key" class="subnav">
+          <div v-if="g.children.length && store.expanded===g.key" class="subnav">
             <button v-for="c in g.children" :key="c.key" class="sub-item" :class="{selected:childActive(g.key,c)}"
                     @click="go(c.path)">
               <span class="sub-dot"></span>{{ c.label }}

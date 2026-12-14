@@ -15,6 +15,7 @@ export default {
   nav: {
     home: '首页',
     toolbox: '工具中心',
+    markdown: 'Markdown',
     personal: '个人',
     tasks: '任务中心',
     settings: '设置',
