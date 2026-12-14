@@ -141,6 +141,7 @@ npm -v
 注意：
 
 - **必须是 18 及以上，建议 20 或 22。** 如果输出是 `v14.x.x`、`v16.x.x`，说明装的是旧版，请卸载旧版或调整 PATH 顺序。用 `where node` 可以看到当前到底用了哪个 Node，排在第一位的才是生效的那个。
+- 提示符前面带 `(base)` 说明激活了 Conda 环境，它也可能把旧版 Node 排在 PATH 前面。可执行 `conda deactivate` 退出，再重开终端检查；或者安装 Node LTS 后确认 `where node` 第一行是新装的版本。
 - 国内下载依赖慢的话，可以选配 npm 镜像（非必须）：
 
 ```powershell
@@ -270,6 +271,7 @@ cargo test --manifest-path src-tauri/Cargo.toml   # Rust 注册中心/分派表�
 | `rustup show` 显示 `windows-gnu` 工具链 | 按步骤 5 执行 `rustup toolchain install stable-msvc` 和 `rustup default stable-msvc` |
 | `Port 1420 is already in use` | Vite 配置了 `strictPort`。关闭占用 1420 端口的程序，或先结束上一次未退出的开发进程 |
 | `npm ci` 报 lock 文件不同步 | 临时改用 `npm install`；参与开发时把更新后的 `package-lock.json` 提交 |
+| `npm ci` 报 `Cannot read property '@tauri-apps/api' of undefined` | 实际用的是 npm 6 / Node 14（错误日志里有 `using npm@6.14.18`），它不支持本项目的 v3 锁文件。按步骤 2 换成 Node 20/22 LTS，重开终端后用 `where node`、`npm -v` 确认生效的是新版；不要降级锁文件来迁就旧 npm |
 | 首次 `npm run dev` 编译很久、卡在下载 crate | 正常。首次要下载并编译全部 Rust 依赖，保持联网等待，不要中途强关 |
 | 窗口启动后白屏 | 确认终端里 Vite 地址 `127.0.0.1:1420` 可访问；检查是否有 Tauri 相关报错；重启终端重试 |
 | 证件照/抠图功能不可用 | 检查 `src-tauri/libs/onnxruntime.dll` 与 `src-tauri/models/modnet.onnx` 是否存在（均在仓库中）；也可设置环境变量 `ORT_DYLIB_PATH` 指向 dll 的完整路径 |

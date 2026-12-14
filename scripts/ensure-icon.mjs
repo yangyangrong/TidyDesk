@@ -39,13 +39,19 @@ if (current === previous) {
   process.exit(0);
 }
 
-const bin = path.join(root, 'node_modules/.bin/tauri');
-const res = spawnSync(bin, ['icon', 'src-tauri/icons/source.png'], {
+// Windows 下 node_modules/.bin/tauri 是 sh 脚本，spawnSync 无法直接执行（ENOENT）。
+// 统一用当前 Node 跑 CLI 的 JS 入口，macOS / Windows 都可用。
+const cli = path.join(root, 'node_modules/@tauri-apps/cli/tauri.js');
+const res = spawnSync(process.execPath, [cli, 'icon', 'src-tauri/icons/source.png'], {
   cwd: root,
   stdio: 'inherit',
 });
+if (res.error) {
+  console.error('[icon] 图标生成失败:', res.error.message);
+  process.exit(1);
+}
 if (res.status !== 0) {
-  console.error('[icon] 图标生成失败');
+  console.error('[icon] 图标生成失败，退出码:', res.status);
   process.exit(res.status ?? 1);
 }
 
