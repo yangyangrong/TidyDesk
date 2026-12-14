@@ -1,0 +1,1434 @@
+<script setup lang="ts">
+/**
+ * 所见即所得编辑面板。
+ *
+ * - 文档被切成若干 `.wb-b` 块，每块记住自己的 markdown 源码；只有被改过的块重新序列化，
+ *   其余块保存时逐字节原样输出（不会像整篇回写的编辑器那样把表格/任务列表规范化掉）。
+ * - 块内用 DOM 当模型：标题就是 h2、列表就是 ul>li，`#`、`-`、`**` 一律不出现；
+ *   格式全部走工具栏与快捷键，命令自己包节点，不依赖 execCommand。
+ */
+import {nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
+import {emptyDocBlocks, joinBlocks, renderBlockElement, serializeBlockEl, splitTopBlocks} from '../services/wysiwyg';
+
+export interface FormatState {
+  heading: number;
+  list: '' | 'ul' | 'ol' | 'task';
+  quote: boolean;
+  bold: boolean;
+  italic: boolean;
+  strike: boolean;
+  mark: boolean;
+  code: boolean;
+  link: boolean;
+}
+
+interface OutlineEntry {
+  level: number;
+  text: string;
+  id: string;
+}
+
+interface BlockMeta {
+  src: string;
+  sep: string;
+}
+
+const props = defineProps<{
+  modelValue: string;
+  placeholder?: string;
+  imageResolver?: (rel: string) => Promise<string | null>;
+}>();
+
+const emit = defineEmits<{
+  'update:modelValue': [value: string];
+  outline: [items: OutlineEntry[]];
+  format: [state: FormatState];
+  'paste-image': [file: File];
+  command: [name: 'save' | 'save-as' | 'open' | 'new' | 'focus'];
+}>();
+
+const host = ref<HTMLElement | null>(null);
+const scrollEl = ref<HTMLElement | null>(null);
+const linkInput = ref<HTMLInputElement | null>(null);
+const empty = ref(true);
+
+const linkState = ref({open: false, x: 0, y: 0, href: ''});
+
+const meta = new WeakMap<Element, BlockMeta>();
+/** 只回写「被改过」的块：没动的块保留打开时的原始字节，保存不会把表格/任务列表规范化掉 */
+const dirtyBlocks = new WeakSet<Element>();
+let observer: MutationObserver | null = null;
+let rendering = false;
+let lead = '';
+let lastEmitted = '';
+let composing = false;
+let linkAnchor: HTMLAnchorElement | null = null;
+let emitTimer: ReturnType<typeof setTimeout> | undefined;
+
+/* ============================ 渲染 / 回收 ============================ */
+
+function render(text: string) {
+  const el = host.value;
+  if (!el) return;
+  const parsed = splitTopBlocks(text);
+  lead = parsed.lead;
+  const blocks = parsed.blocks.length ? parsed.blocks : emptyDocBlocks();
+  const frag = document.createDocumentFragment();
+  for (const block of blocks) {
+    const wrap = renderBlockElement(block.src);
+    meta.set(wrap, {src: block.src, sep: block.sep});
+    frag.appendChild(wrap);
+  }
+  rendering = true;
+  el.innerHTML = '';
+  el.appendChild(frag);
+  observer?.takeRecords();
+  rendering = false;
+  lastEmitted = text;
+  empty.value = !text.trim();
+  applyGhostHint();
+  void resolveImages();
+  emitOutline();
+}
+
+/** 提示文案：默认那句，允许上层覆盖 */
+function hintText(): string {
+  return props.placeholder || '直接开始写。⌘1~⌘6 设标题，选中文字后 ⌘B 加粗。';
+}
+
+/**
+ * 空文档提示：作为第一个段落里一个不可编辑的行内节点存在，光标永远落在它前面。
+ * 走的是这一行自己的行盒，字号/行高/基线/左边距全由段落决定，所以不可能和光标错开；
+ * 也不能用绝对定位浮层——浮层在 WKWebView 里会因为 width/transform 计算不同而整体居中，和光标各在一处。
+ */
+function applyGhostHint() {
+  const el = host.value;
+  if (!el) return;
+  const para = empty.value ? el.querySelector<HTMLElement>('.wb-b > p') : null;
+  const ghosts = Array.from(el.querySelectorAll<HTMLElement>('.wb-ghost'));
+  if (para && ghosts.length === 1 && ghosts[0].parentElement === para && ghosts[0].textContent === hintText()) return;
+  if (!para && !ghosts.length) return;
+  rendering = true;
+  ghosts.forEach(node => node.remove());
+  if (para) {
+    const ghost = document.createElement('span');
+    ghost.className = 'wb-ghost';
+    ghost.contentEditable = 'false';
+    ghost.textContent = hintText();
+    para.insertBefore(ghost, para.firstChild);
+  }
+  rendering = false;
+  observer?.takeRecords();
+}
+
+/** 敲了字就立刻撤掉提示，不等 140ms 防抖，否则会闪一下「a直接开始写……」 */
+function dropGhostIfTyped() {
+  const ghost = host.value?.querySelector<HTMLElement>('.wb-ghost');
+  const para = ghost?.parentElement;
+  if (!ghost || !para) return;
+  const typed = Array.from(para.childNodes).some(node => {
+    if (node.nodeType !== 1) return (node.textContent || '').trim() !== '';
+    const el = node as HTMLElement;
+    if (el.classList.contains('wb-ghost')) return false;
+    return el.tagName === 'IMG' || (el.textContent || '').trim() !== '';
+  });
+  if (!typed) return;
+  rendering = true;
+  ghost.remove();
+  rendering = false;
+  observer?.takeRecords();
+}
+
+function currentText(): string {
+  const el = host.value;
+  // 卸载时 contenteditable 被移除会触发 blur，此时 ref 已置空：不能吐出空串，否则上层被清空
+  if (!el) return lastEmitted;
+  const blocks = Array.from(el.children)
+    .map(child => meta.get(child))
+    .filter((item): item is BlockMeta => !!item)
+    .map(item => ({src: item.src, sep: item.sep}));
+  return blocks.length ? joinBlocks(lead, blocks) : '';
+}
+
+function syncAll() {
+  const el = host.value;
+  if (!el) return;
+  // 先把还没派发的 DOM 变更收一下，保证「改过的块」一个不漏
+  if (observer) handleMutations(observer.takeRecords());
+  for (const child of Array.from(el.children)) {
+    const known = meta.get(child);
+    if (known && !dirtyBlocks.has(child)) continue;
+    const src = serializeBlockEl(child as HTMLElement);
+    if (known) known.src = src;
+    else meta.set(child, {src, sep: '\n\n'});
+    dirtyBlocks.delete(child);
+  }
+  empty.value = !currentText().trim();
+  applyGhostHint();
+}
+
+/** 标记某个块（默认取光标所在块）需要回写 */
+function markDirty(node?: Node | null) {
+  markNode(node ?? currentRange()?.startContainer ?? null);
+}
+
+function markNode(node: Node | null) {
+  if (!node) return;
+  const el = node.nodeType === 1 ? (node as Element) : node.parentElement;
+  if (!el || !host.value || el === host.value) return;
+  const wrap = el.closest?.('.wb-b');
+  if (wrap) dirtyBlocks.add(wrap);
+}
+
+function handleMutations(records: MutationRecord[]) {
+  if (rendering) return;
+  for (const record of records) {
+    markNode(record.target);
+    if (record.type === 'childList') {
+      record.addedNodes.forEach(markNode);
+      record.removedNodes.forEach(markNode);
+    }
+  }
+}
+
+function emitNow() {
+  clearTimeout(emitTimer);
+  if (!host.value) return;
+  syncAll();
+  const text = currentText();
+  if (text !== lastEmitted) {
+    lastEmitted = text;
+    emit('update:modelValue', text);
+  }
+  emitOutline();
+  emitFormat();
+}
+
+function scheduleEmit() {
+  clearTimeout(emitTimer);
+  emitTimer = setTimeout(emitNow, 140);
+}
+
+function emitOutline() {
+  const el = host.value;
+  if (!el) return;
+  const items = Array.from(el.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6')).map((head, index) => {
+    head.id = `wb-h-${index}`;
+    return {level: Number(head.tagName[1]), text: (head.textContent || '').trim(), id: head.id};
+  });
+  emit('outline', items);
+}
+
+/* ============================ 选区与定位工具 ============================ */
+
+function selection(): Selection | null {
+  return window.getSelection();
+}
+
+function currentRange(): Range | null {
+  const sel = selection();
+  return sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+}
+
+function insideHost(node: Node | null): boolean {
+  const el = host.value;
+  return !!el && !!node && (node === el || el.contains(node));
+}
+
+function closestTag(node: Node | null, tag: string): HTMLElement | null {
+  let cursor: Node | null = node;
+  while (cursor && insideHost(cursor)) {
+    if (cursor.nodeType === 1 && (cursor as HTMLElement).tagName === tag) return cursor as HTMLElement;
+    cursor = cursor.parentNode;
+  }
+  return null;
+}
+
+function closestWrap(node: Node | null): HTMLElement | null {
+  let cursor: Node | null = node;
+  while (cursor) {
+    if (cursor.nodeType === 1 && (cursor as HTMLElement).classList.contains('wb-b')) return cursor as HTMLElement;
+    cursor = cursor.parentNode;
+  }
+  return null;
+}
+
+/** 光标所在的「块内叶子」：p / h1-6 / li / pre / div（不含 .wb-b 外壳）。 */
+function leafAt(node: Node | null): HTMLElement | null {
+  let cursor: Node | null = node;
+  while (cursor && cursor !== host.value) {
+    if (cursor.nodeType === 1) {
+      const el = cursor as HTMLElement;
+      if (!el.classList.contains('wb-b') && /^(P|H[1-6]|LI|PRE|DIV|BLOCKQUOTE)$/.test(el.tagName)) return el;
+    }
+    cursor = cursor.parentNode;
+  }
+  return null;
+}
+
+/** 光标直接落在 .wb-b 里（没有 p 包着）时补一个段落，后续命令才好处理。 */
+function ensureLeaf(): HTMLElement | null {
+  const range = currentRange();
+  const wrap = closestWrap(range?.startContainer ?? null);
+  if (!wrap) return null;
+  const found = leafAt(range?.startContainer ?? null);
+  if (found && found !== wrap) return found;
+  const para = document.createElement('p');
+  while (wrap.firstChild) para.appendChild(wrap.firstChild);
+  wrap.appendChild(para);
+  const target = document.createRange();
+  target.selectNodeContents(para);
+  target.collapse(true);
+  const sel = selection();
+  sel?.removeAllRanges();
+  sel?.addRange(target);
+  return para;
+}
+
+function placeCaret(root: HTMLElement, start: number, end = start) {
+  const range = document.createRange();
+  let acc = 0;
+  let placed = false;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let node: Node | null = walker.nextNode();
+  while (node) {
+    const len = (node.textContent || '').length;
+    if (acc + len >= start) {
+      range.setStart(node, Math.max(0, Math.min(len, start - acc)));
+      range.setEnd(node, Math.max(0, Math.min(len, end - acc)));
+      placed = true;
+      break;
+    }
+    acc += len;
+    node = walker.nextNode();
+  }
+  const sel = selection();
+  if (!sel) return;
+  sel.removeAllRanges();
+  if (placed) sel.addRange(range);
+  else {
+    const tail = document.createRange();
+    tail.selectNodeContents(root);
+    tail.collapse(false);
+    sel.addRange(tail);
+  }
+}
+
+function placeCaretAtEnd(root: HTMLElement) {
+  const len = (root.textContent || '').length;
+  placeCaret(root, len);
+}
+
+function offsetWithin(root: HTMLElement, node: Node, offset: number): number {
+  if (!root.contains(node) && node !== root) return (root.textContent || '').length;
+  const range = document.createRange();
+  range.selectNodeContents(root);
+  try {
+    range.setEnd(node, offset);
+  } catch {
+    return 0;
+  }
+  return range.toString().length;
+}
+
+/* ============================ 输入事件 ============================ */
+
+function onInput(event: Event) {
+  if (composing || (event as InputEvent).isComposing) return;
+  dropGhostIfTyped();
+  applyInputRule();
+  scheduleEmit();
+}
+
+/**
+ * Markdown 输入习惯：空段落里敲出 `# `、`- `、`1. `、`> ` 直接变成标题/列表/引用。
+ * 只有「整段就这几字符」时才转换，避免把正文里的连字符误判成列表。
+ */
+function applyInputRule() {
+  const range = currentRange();
+  if (!range || !range.collapsed) return;
+  const li = closestTag(range.startContainer, 'LI');
+  const leaf = li ?? leafAt(range.startContainer);
+  if (!leaf) return;
+  const text = leaf.textContent || '';
+  if (!/^(#{1,6}|[-*+]|\d{1,9}[.)]|>)\s$/.test(text)) return;
+  const marker = text.trim();
+  const blockMarker = marker.startsWith('#') || marker === '>';
+
+  if (li) {
+    // 列表项里敲标题/引用符号：先退出列表，再转换（`- ` 这类在列表里没意义，忽略）
+    if (!blockMarker) return;
+    const para = exitListToParagraph(li);
+    if (!para) return;
+    if (marker === '>') toggleQuote();
+    else setHeading(marker.length);
+    return;
+  }
+  if (leaf.tagName !== 'P' || leaf.closest('blockquote, td, th')) return;
+  leaf.innerHTML = '<br>';
+  placeCaret(leaf, 0);
+  if (marker.startsWith('#')) setHeading(marker.length);
+  else if (marker === '>') toggleQuote();
+  else if (/^\d/.test(marker)) toggleList('ol');
+  else toggleList('ul');
+}
+
+/** 列表项退成独立段落块（用于「在列表项里敲 # / > 」） */
+function exitListToParagraph(li: HTMLElement): HTMLElement | null {
+  const list = li.parentElement;
+  const wrap = closestWrap(li);
+  if (!list || !wrap) return null;
+  li.remove();
+  const fresh = document.createElement('div');
+  fresh.className = 'wb-b';
+  fresh.dataset.kind = 'p';
+  const para = document.createElement('p');
+  para.innerHTML = '<br>';
+  fresh.appendChild(para);
+  meta.set(fresh, {src: '', sep: takeSep(wrap)});
+  if (!list.children.length) {
+    wrap.after(fresh);
+    meta.delete(wrap);
+    wrap.remove();
+  } else {
+    wrap.after(fresh);
+  }
+  placeCaret(para, 0);
+  return para;
+}
+
+function onCompositionStart() {
+  composing = true;
+}
+
+function onCompositionEnd() {
+  composing = false;
+  scheduleEmit();
+}
+
+function insertPlainText(text: string) {
+  const range = currentRange();
+  if (!range) return;
+  range.deleteContents();
+  // 代码块里粘贴多行：换成 <br>，否则裸 \n 会被后续编辑命令挪位置
+  if (text.includes('\n') && closestTag(range.startContainer, 'PRE')) {
+    const fragment = document.createDocumentFragment();
+    text.split('\n').forEach((line, index) => {
+      if (index) fragment.appendChild(document.createElement('br'));
+      if (line) fragment.appendChild(document.createTextNode(line));
+    });
+    const last: Node = fragment.lastChild || document.createTextNode('');
+    if (!fragment.lastChild) fragment.appendChild(last);
+    range.insertNode(fragment);
+    const spot = document.createRange();
+    spot.setStartAfter(last);
+    spot.collapse(true);
+    const selectionNow = selection();
+    selectionNow?.removeAllRanges();
+    selectionNow?.addRange(spot);
+    return;
+  }
+  const node = document.createTextNode(text);
+  range.insertNode(node);
+  const after = document.createRange();
+  after.setStart(node, text.length);
+  after.collapse(true);
+  const sel = selection();
+  sel?.removeAllRanges();
+  sel?.addRange(after);
+}
+
+/** 代码块/表格单元格里换行：插 <br>，别插裸 `\n`（会被编辑命令当行尾空白挪走） */
+function insertLineBreak() {
+  const range = currentRange();
+  if (!range) return;
+  range.deleteContents();
+  const br = document.createElement('br');
+  const tail = document.createTextNode('\u200b');
+  range.insertNode(tail);
+  tail.before(br);
+  const after = document.createRange();
+  after.setStart(tail, 1);
+  after.collapse(true);
+  const sel = selection();
+  sel?.removeAllRanges();
+  sel?.addRange(after);
+}
+
+async function onPaste(event: ClipboardEvent) {
+  const items = event.clipboardData?.items;
+  if (items) {
+    for (const item of Array.from(items)) {
+      if (item.kind === 'file' && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          event.preventDefault();
+          emit('paste-image', file);
+          return;
+        }
+      }
+    }
+  }
+  // 纯文本粘贴：剥掉外部 HTML，避免把网页样式带进来
+  const text = event.clipboardData?.getData('text/plain');
+  if (text === undefined) return;
+  event.preventDefault();
+  insertPlainText(text.replace(/\r\n?/g, '\n'));
+  scheduleEmit();
+}
+
+function onClick(event: MouseEvent) {
+  const target = event.target as HTMLElement | null;
+  if (!target) return;
+  const check = target.closest('.wb-check');
+  if (check) {
+    event.preventDefault();
+    check.setAttribute('data-checked', check.getAttribute('data-checked') === '1' ? '0' : '1');
+    markDirty(check);
+    emitNow();
+    return;
+  }
+  const anchor = target.closest('a');
+  if (anchor && insideHost(anchor)) {
+    event.preventDefault();
+    openLink(anchor as HTMLAnchorElement);
+    return;
+  }
+  // 空文档里提示是 ::before，不是文本节点；点提示右边会让光标落到 <br> 之后的第二行。
+  // 空文档只有一个合法插入点，直接放回行首，和提示文字同一行。
+  if (empty.value) {
+    const para = host.value?.querySelector<HTMLElement>('.wb-b > p');
+    if (!para) return;
+    const range = document.createRange();
+    range.setStart(para, 0);
+    range.collapse(true);
+    const sel = selection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+  }
+}
+
+function onBlur() {
+  clearTimeout(emitTimer);
+  if (!host.value) return;
+  syncAll();
+  const text = currentText();
+  if (text !== lastEmitted) {
+    lastEmitted = text;
+    emit('update:modelValue', text);
+  }
+  closeLink();
+}
+
+/* ============================ 回车 / 退格 / Tab ============================ */
+
+/** 在某块后面插入新块时，分隔符要调成空行，否则会把新段落粘连到上一行 */
+function takeSep(wrap: Element): string {
+  const known = meta.get(wrap);
+  if (!known) return '\n\n';
+  const inherited = known.sep;
+  known.sep = '\n\n';
+  return inherited;
+}
+
+/** 列表项里回车：自己拆 li（浏览器的默认行为会把 <div> 插到 </ul> 外面）。 */
+function handleEnterInList(event: KeyboardEvent, range: Range, li: HTMLElement) {
+  event.preventDefault();
+  const list = li.parentElement;
+  if (!list) return;
+  const text = (li.textContent || '').replace(/\u200b/g, '').trim();
+
+  if (!text) {
+    // 空项回车 = 退出列表：删掉该项，光标退回上一项或外层项
+    const prev = li.previousElementSibling as HTMLElement | null;
+    const parentLi = list.closest('li');
+    li.remove();
+    if (!list.children.length) list.remove();
+    if (prev) placeCaretAtEnd(prev);
+    else if (parentLi) placeCaretAtEnd(parentLi);
+    else if (list.parentElement) {
+      const wrap = closestWrap(list);
+      const para = document.createElement('p');
+      para.innerHTML = '<br>';
+      if (wrap) {
+        wrap.appendChild(para);
+        placeCaret(para, 0);
+      }
+    }
+    scheduleEmit();
+    return;
+  }
+
+  const tail = range.cloneRange();
+  tail.setEnd(li, li.childNodes.length);
+  tail.setStart(range.endContainer, range.endOffset);
+  const rest = tail.extractContents();
+  const next = document.createElement('li');
+  if (li.classList.contains('wb-task') || li.querySelector(':scope > .wb-check')) {
+    next.classList.add('wb-task');
+    const check = document.createElement('span');
+    check.className = 'wb-check';
+    check.contentEditable = 'false';
+    check.setAttribute('data-checked', '0');
+    next.appendChild(check);
+  }
+  next.appendChild(rest);
+  li.after(next);
+  placeCaret(next, 0);
+  scheduleEmit();
+}
+
+function handleEnter(event: KeyboardEvent) {
+  const range = currentRange();
+  if (!range) return;
+  if (closestTag(range.startContainer, 'PRE') || closestTag(range.startContainer, 'TD') || closestTag(range.startContainer, 'TH')) {
+    event.preventDefault();
+    insertLineBreak();
+    scheduleEmit();
+    return;
+  }
+  const li = closestTag(range.startContainer, 'LI');
+  if (li) {
+    handleEnterInList(event, range, li);
+    return;
+  }
+  const leaf = leafAt(range.startContainer);
+  if (!leaf || leaf.tagName === 'BLOCKQUOTE' || !leaf.contains(range.endContainer)) return;
+  event.preventDefault();
+  const tail = range.cloneRange();
+  tail.selectNodeContents(leaf);
+  tail.setStart(range.endContainer, range.endOffset);
+  const fragment = tail.extractContents();
+  const para = document.createElement('p');
+  para.appendChild(fragment);
+  if (!para.textContent && !para.querySelector('img')) para.innerHTML = '<br>';
+
+  const wrap = closestWrap(leaf);
+  if (wrap && leaf.parentElement === wrap) {
+    // 顶层段落/标题：分裂成独立的一个块（块外壳与源码块保持一一对应，转列表才不会吞掉前面的内容）
+    const fresh = document.createElement('div');
+    fresh.className = 'wb-b';
+    fresh.dataset.kind = 'p';
+    fresh.appendChild(para);
+    meta.set(fresh, {src: '', sep: takeSep(wrap)});
+    wrap.after(fresh);
+  } else {
+    leaf.after(para); // 引用等容器内部：就地新起一段
+  }
+  placeCaret(para, 0);
+  scheduleEmit();
+}
+
+/** 表格里 Tab 走到下一个单元格。 */
+function moveToTableCell(step: number): boolean {
+  const cell = closestTag(currentRange()?.startContainer ?? null, 'TD') ?? closestTag(currentRange()?.startContainer ?? null, 'TH');
+  if (!cell) return false;
+  const cells = Array.from(cell.closest('table')?.querySelectorAll('th, td') ?? []) as HTMLElement[];
+  const index = cells.indexOf(cell);
+  const next = cells[index + step];
+  if (!next) return true;
+  placeCaretAtEnd(next);
+  return true;
+}
+
+function handleBackspace(event: KeyboardEvent): boolean {
+  const range = currentRange();
+  if (!range || !range.collapsed) return false;
+  const wrap = closestWrap(range.startContainer);
+  if (!wrap) return false;
+  const text = (wrap.textContent || '').replace(/\u200b/g, '').trim();
+  if (text || wrap.querySelector('img, hr, table, pre')) return false;
+  const probe = document.createRange();
+  probe.selectNodeContents(wrap);
+  probe.setEnd(range.startContainer, range.startOffset);
+  if (probe.toString().length > 0) return false;
+  const prev = wrap.previousElementSibling as HTMLElement | null;
+  if (!prev) return false;
+  event.preventDefault();
+  wrap.remove();
+  meta.delete(wrap);
+  placeCaretAtEnd(prev);
+  emitNow();
+  return true;
+}
+
+function indentListItem(): boolean {
+  const li = closestTag(currentRange()?.startContainer ?? null, 'LI');
+  const list = li?.parentElement;
+  const prev = li?.previousElementSibling;
+  if (!li || !list || !prev) return false;
+  let nested = prev.querySelector(':scope > ul, :scope > ol');
+  if (!nested) {
+    nested = document.createElement(list.tagName.toLowerCase() === 'ol' ? 'ol' : 'ul');
+    prev.appendChild(nested);
+  }
+  nested.appendChild(li);
+  scheduleEmit();
+  return true;
+}
+
+function outdentListItem(): boolean {
+  const li = closestTag(currentRange()?.startContainer ?? null, 'LI');
+  const list = li?.parentElement;
+  const parentLi = list?.closest('li');
+  if (!li || !list || !parentLi) return false;
+  parentLi.after(li);
+  if (!list.children.length) list.remove();
+  scheduleEmit();
+  return true;
+}
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.isComposing || composing) return;
+  const mod = event.metaKey || event.ctrlKey;
+  const key = event.key.toLowerCase();
+
+  if (mod && !event.altKey) {
+    if (key === 's') {
+      event.preventDefault();
+      emit('command', event.shiftKey ? 'save-as' : 'save');
+      return;
+    }
+    if (key === 'o') { event.preventDefault(); emit('command', 'open'); return; }
+    if (key === 'n') { event.preventDefault(); emit('command', 'new'); return; }
+    if (event.shiftKey && key === 'p') { event.preventDefault(); emit('command', 'focus'); return; }
+    if (event.shiftKey && event.code === 'Digit8') { event.preventDefault(); toggleList('ul'); return; }
+    if (event.shiftKey && event.code === 'Digit7') { event.preventDefault(); toggleList('ol'); return; }
+    if (event.shiftKey && event.code === 'Digit9') { event.preventDefault(); toggleList('task'); return; }
+    if (event.shiftKey && key === 'q') { event.preventDefault(); toggleQuote(); return; }
+    if (event.shiftKey && key === 'x') { event.preventDefault(); toggleInline('strike'); return; }
+    if (event.shiftKey && key === 'h') { event.preventDefault(); toggleInline('mark'); return; }
+    if (!event.shiftKey && /^[0-6]$/.test(key)) {
+      event.preventDefault();
+      setHeading(Number(key));
+      return;
+    }
+    if (!event.shiftKey && key === 'b') { event.preventDefault(); toggleInline('bold'); return; }
+    if (!event.shiftKey && key === 'i') { event.preventDefault(); toggleInline('italic'); return; }
+    if (!event.shiftKey && key === 'e') { event.preventDefault(); toggleInline('code'); return; }
+    if (!event.shiftKey && key === 'k') { event.preventDefault(); insertLink(); return; }
+  }
+
+  if (event.key === 'Enter' && !event.shiftKey && !event.altKey) {
+    handleEnter(event);
+    return;
+  }
+  if (event.key === 'Backspace') {
+    handleBackspace(event);
+    return;
+  }
+  if (event.key === 'Tab') {
+    if (closestTag(currentRange()?.startContainer ?? null, 'PRE')) {
+      event.preventDefault();
+      insertPlainText('  ');
+      scheduleEmit();
+      return;
+    }
+    if (moveToTableCell(event.shiftKey ? -1 : 1)) {
+      event.preventDefault();
+      return;
+    }
+    if (event.shiftKey ? outdentListItem() : indentListItem()) {
+      event.preventDefault();
+      return;
+    }
+    event.preventDefault();
+  }
+}
+
+/* ============================ 命令：块格式 ============================ */
+
+function setHeading(level: number) {
+  const leaf = ensureLeaf();
+  if (!leaf) return;
+  const range = currentRange();
+  const start = range ? offsetWithin(leaf, range.startContainer, range.startOffset) : 0;
+  const end = range ? offsetWithin(leaf, range.endContainer, range.endOffset) : start;
+  const current = /^H[1-6]$/.test(leaf.tagName) ? Number(leaf.tagName[1]) : 0;
+  const next = level && current !== level ? level : 0;
+  const tag = next ? `h${next}` : 'p';
+  if (leaf.tagName.toLowerCase() === tag) return;
+  const replacement = document.createElement(tag);
+  replacement.innerHTML = leaf.innerHTML;
+  leaf.replaceWith(replacement);
+  placeCaret(replacement, start, end);
+  emitNow();
+}
+
+function wrapperParagraphs(wrap: HTMLElement): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  for (const child of Array.from(wrap.childNodes)) {
+    if (child.nodeType === 1) {
+      const el = child as HTMLElement;
+      if (el.tagName === 'UL' || el.tagName === 'OL') {
+        for (const li of Array.from(el.querySelectorAll('li'))) {
+          const clone = li.cloneNode(true) as HTMLElement;
+          clone.querySelectorAll('ul, ol').forEach(nested => nested.remove());
+          const para = document.createElement('p');
+          para.innerHTML = clone.innerHTML;
+          out.push(para);
+        }
+        continue;
+      }
+      if (el.tagName === 'BLOCKQUOTE') {
+        el.querySelectorAll('p').forEach(para => out.push(para.cloneNode(true) as HTMLElement));
+        continue;
+      }
+      out.push(el);
+      continue;
+    }
+    if ((child.textContent || '').trim()) {
+      const para = document.createElement('p');
+      para.appendChild(child.cloneNode(true));
+      out.push(para);
+    }
+  }
+  return out;
+}
+
+function toggleList(kind: 'ul' | 'ol' | 'task') {
+  const range = currentRange();
+  const wrap = closestWrap(range?.startContainer ?? null) ?? ensureWrapAtEnd();
+  if (!wrap) return;
+  const existing = wrap.querySelector(':scope > ul, :scope > ol');
+  if (existing) {
+    const paragraphs = wrapperParagraphs(wrap);
+    wrap.innerHTML = '';
+    for (const para of paragraphs) wrap.appendChild(para);
+    if (paragraphs[0]) placeCaretAtEnd(paragraphs[0]);
+    emitNow();
+    return;
+  }
+  const sources = Array.from(wrap.children) as HTMLElement[];
+  const list = document.createElement(kind === 'ol' ? 'ol' : 'ul');
+  const seeds = sources.length ? sources : [document.createElement('p')];
+  for (const node of seeds) {
+    const li = document.createElement('li');
+    if (kind === 'task') {
+      li.classList.add('wb-task');
+      const check = document.createElement('span');
+      check.className = 'wb-check';
+      check.contentEditable = 'false';
+      check.setAttribute('data-checked', '0');
+      li.appendChild(check);
+    }
+    while (node.firstChild) li.appendChild(node.firstChild);
+    list.appendChild(li);
+  }
+  wrap.innerHTML = '';
+  wrap.appendChild(list);
+  const first = list.querySelector('li');
+  if (first) placeCaretAtEnd(first as HTMLElement);
+  emitNow();
+}
+
+function toggleQuote() {
+  const wrap = closestWrap(currentRange()?.startContainer ?? null) ?? ensureWrapAtEnd();
+  if (!wrap) return;
+  const existing = wrap.querySelector(':scope > blockquote');
+  if (existing) {
+    const paragraphs = Array.from(existing.querySelectorAll('p')) as HTMLElement[];
+    wrap.innerHTML = '';
+    if (paragraphs.length) for (const para of paragraphs) wrap.appendChild(para);
+    else wrap.innerHTML = '<p><br></p>';
+    const first = wrap.querySelector('p');
+    if (first) placeCaretAtEnd(first as HTMLElement);
+    emitNow();
+    return;
+  }
+  const quote = document.createElement('blockquote');
+  quote.className = 'md-quote';
+  for (const node of Array.from(wrap.childNodes)) {
+    if (node.nodeType === 1 && /^(P|H[1-6]|UL|OL|PRE)$/.test((node as HTMLElement).tagName)) {
+      quote.appendChild(node);
+    } else {
+      const para = document.createElement('p');
+      para.appendChild(node);
+      quote.appendChild(para);
+    }
+  }
+  if (!quote.querySelector('p, ul, ol, pre')) quote.innerHTML = '<p><br></p>';
+  wrap.innerHTML = '';
+  wrap.appendChild(quote);
+  const first = quote.querySelector('p');
+  if (first) placeCaretAtEnd(first as HTMLElement);
+  emitNow();
+}
+
+/* ============================ 命令：行内格式 ============================ */
+
+const TAG_OF: Record<string, string> = {bold: 'STRONG', italic: 'EM', strike: 'DEL', mark: 'MARK', code: 'CODE'};
+const MAKE_OF: Record<string, string> = {bold: 'strong', italic: 'em', strike: 'del', mark: 'mark', code: 'code'};
+
+function unwrap(el: HTMLElement) {
+  const parent = el.parentNode;
+  if (!parent) return;
+  while (el.firstChild) parent.insertBefore(el.firstChild, el);
+  parent.removeChild(el);
+}
+
+function toggleInline(kind: 'bold' | 'italic' | 'strike' | 'mark' | 'code') {
+  const range = currentRange();
+  if (!range || !insideHost(range.startContainer)) return;
+  const hostEl = host.value;
+  if (!hostEl) return;
+  const target = closestTag(range.startContainer, TAG_OF[kind]);
+  if (target) {
+    const start = offsetWithin(target.parentElement as HTMLElement, range.startContainer, range.startOffset);
+    const parentEl = target.parentElement as HTMLElement;
+    unwrap(target);
+    placeCaret(parentEl, start);
+    emitNow();
+    return;
+  }
+  if (range.collapsed) {
+    const node = document.createElement(MAKE_OF[kind]);
+    node.appendChild(document.createTextNode('\u200b'));
+    range.insertNode(node);
+    const inner = document.createRange();
+    inner.setStart(node.firstChild as Text, 1);
+    inner.collapse(true);
+    const sel = selection();
+    sel?.removeAllRanges();
+    sel?.addRange(inner);
+    scheduleEmit();
+    return;
+  }
+  const node = document.createElement(MAKE_OF[kind]);
+  try {
+    range.surroundContents(node);
+  } catch {
+    node.appendChild(range.extractContents());
+    range.insertNode(node);
+  }
+  const inner = document.createRange();
+  inner.selectNodeContents(node);
+  const sel = selection();
+  sel?.removeAllRanges();
+  sel?.addRange(inner);
+  emitNow();
+}
+
+/* ============================ 命令：插入块 ============================ */
+
+function ensureWrapAtEnd(): HTMLElement | null {
+  const el = host.value;
+  if (!el) return null;
+  if (el.lastElementChild) return el.lastElementChild as HTMLElement;
+  const wrap = renderBlockElement('');
+  meta.set(wrap, {src: '', sep: '\n'});
+  el.appendChild(wrap);
+  return wrap;
+}
+
+function insertBlockAfter(wrap: HTMLElement, node: HTMLElement) {
+  meta.set(node, {src: '', sep: takeSep(wrap)});
+  wrap.after(node);
+  const inner = node.querySelector('p, li, pre, th, td');
+  if (inner) placeCaretAtEnd(inner as HTMLElement);
+  void resolveImages();
+  emitNow();
+}
+
+function insertTable() {
+  const range = currentRange();
+  const wrap = closestWrap(range?.startContainer ?? null) ?? ensureWrapAtEnd();
+  if (!wrap) return;
+  const fresh = document.createElement('div');
+  fresh.className = 'wb-b';
+  fresh.dataset.kind = 'table';
+  fresh.innerHTML =
+    '<div class="md-table-wrap wb-table"><table class="md-table"><thead><tr><th>列 1</th><th>列 2</th></tr></thead>' +
+    '<tbody><tr><td>内容</td><td>内容</td></tr><tr><td></td><td></td></tr></tbody></table></div>';
+  insertBlockAfter(wrap, fresh);
+}
+
+function insertCodeBlock() {
+  const range = currentRange();
+  const wrap = closestWrap(range?.startContainer ?? null) ?? ensureWrapAtEnd();
+  if (!wrap) return;
+  const fresh = document.createElement('div');
+  fresh.className = 'wb-b';
+  fresh.dataset.kind = 'fence';
+  fresh.innerHTML =
+    '<div class="wb-fence" data-lang=""><div class="wb-fence-bar" contenteditable="false"><span>text</span></div>' +
+    '<pre class="wb-code" spellcheck="false">\u200b</pre></div>';
+  insertBlockAfter(wrap, fresh);
+}
+
+function insertHr() {
+  const range = currentRange();
+  const wrap = closestWrap(range?.startContainer ?? null) ?? ensureWrapAtEnd();
+  if (!wrap) return;
+  const fresh = document.createElement('div');
+  fresh.className = 'wb-b';
+  fresh.dataset.kind = 'hr';
+  fresh.innerHTML = '<hr class="md-hr">';
+  insertBlockAfter(wrap, fresh);
+  const para = document.createElement('div');
+  para.className = 'wb-b';
+  para.innerHTML = '<p><br></p>';
+  meta.set(para, {src: '', sep: '\n\n'});
+  fresh.after(para);
+  placeCaret(para.querySelector('p') as HTMLElement, 0);
+}
+
+function insertImage(rel: string) {
+  const range = currentRange() ?? (() => {
+    const el = host.value;
+    if (!el) return null;
+    const wrap = el.lastElementChild as HTMLElement | null;
+    const last = wrap?.querySelector('p') ?? wrap;
+    if (!last) return null;
+    const r = document.createRange();
+    r.selectNodeContents(last);
+    r.collapse(false);
+    return r;
+  })();
+  if (!range) return;
+  const img = document.createElement('img');
+  img.className = 'md-img';
+  img.dataset.rel = rel;
+  img.dataset.loaded = '0';
+  img.alt = rel.split('/').pop() || '';
+  range.deleteContents();
+  range.insertNode(img);
+  const after = document.createRange();
+  after.setStartAfter(img);
+  after.collapse(true);
+  const sel = selection();
+  sel?.removeAllRanges();
+  sel?.addRange(after);
+  void resolveImages();
+  emitNow();
+}
+
+/* ============================ 链接气泡 ============================ */
+
+function normalizeUrl(raw: string): string {
+  const url = raw.trim();
+  if (!url) return '';
+  if (/^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith('#') || url.startsWith('/') || url.startsWith('./') || url.startsWith('../')) return url;
+  return `https://${url}`;
+}
+
+function openLink(anchor: HTMLAnchorElement) {
+  linkAnchor = anchor;
+  const rect = anchor.getBoundingClientRect();
+  linkState.value = {
+    open: true,
+    x: Math.max(12, Math.min(rect.left, window.innerWidth - 330)),
+    y: Math.min(rect.bottom + 6, window.innerHeight - 56),
+    href: anchor.getAttribute('href') || '',
+  };
+  void nextTick(() => {
+    linkInput.value?.focus();
+    linkInput.value?.select();
+  });
+}
+
+function closeLink() {
+  linkState.value.open = false;
+  linkAnchor = null;
+}
+
+function insertLink() {
+  const range = currentRange();
+  if (!range || !insideHost(range.startContainer)) return;
+  let anchor = closestTag(range.startContainer, 'A') as HTMLAnchorElement | null;
+  if (!anchor) {
+    anchor = document.createElement('a');
+    anchor.setAttribute('href', 'https://');
+    if (range.collapsed) {
+      anchor.textContent = '链接文字';
+      range.insertNode(anchor);
+    } else {
+      try {
+        range.surroundContents(anchor);
+      } catch {
+        anchor.appendChild(range.extractContents());
+        range.insertNode(anchor);
+      }
+    }
+  }
+  const target = anchor;
+  const rect = target.getBoundingClientRect();
+  linkAnchor = target;
+  linkState.value = {
+    open: true,
+    x: Math.max(12, Math.min(rect.left, window.innerWidth - 330)),
+    y: Math.min(rect.bottom + 6, window.innerHeight - 56),
+    href: target.getAttribute('href') === 'https://' ? '' : target.getAttribute('href') || '',
+  };
+  void nextTick(() => {
+    linkInput.value?.focus();
+    linkInput.value?.select();
+  });
+}
+
+function applyLink() {
+  if (!linkAnchor) {
+    closeLink();
+    return;
+  }
+  const url = normalizeUrl(linkState.value.href);
+  if (!url) {
+    removeLink();
+    return;
+  }
+  linkAnchor.setAttribute('href', url);
+  const parentEl = linkAnchor.parentElement as HTMLElement | null;
+  const anchor = linkAnchor;
+  closeLink();
+  if (parentEl) placeCaretAtEnd(anchor);
+  emitNow();
+}
+
+function removeLink() {
+  const anchor = linkAnchor;
+  const parentEl = anchor?.parentElement as HTMLElement | null;
+  if (anchor && parentEl) {
+    unwrap(anchor);
+    placeCaretAtEnd(parentEl);
+  }
+  closeLink();
+  emitNow();
+}
+
+/* ============================ 图片解析 ============================ */
+
+async function resolveImages() {
+  const el = host.value;
+  const resolver = props.imageResolver;
+  if (!el || !resolver) return;
+  for (const img of Array.from(el.querySelectorAll<HTMLImageElement>('img[data-rel]'))) {
+    if (img.dataset.loaded === '1') continue;
+    const rel = img.dataset.rel || '';
+    if (!rel) continue;
+    img.dataset.loaded = '1';
+    try {
+      const url = await resolver(rel);
+      if (url) img.src = url;
+      else img.classList.add('md-img-missing');
+    } catch {
+      img.classList.add('md-img-missing');
+    }
+  }
+}
+
+/* ============================ 状态回报（工具栏 / 状态栏） ============================ */
+
+let lastFormat = '';
+
+function emitFormat() {
+  const range = currentRange();
+  if (!range || !insideHost(range.startContainer)) return;
+  const leaf = leafAt(range.startContainer);
+  const heading = leaf && /^H[1-6]$/.test(leaf.tagName) ? Number(leaf.tagName[1]) : 0;
+  const li = closestTag(range.startContainer, 'LI');
+  let list: FormatState['list'] = '';
+  if (li) {
+    const parent = li.parentElement;
+    if (li.querySelector(':scope > .wb-check')) list = 'task';
+    else list = parent?.tagName === 'OL' ? 'ol' : 'ul';
+  }
+  const state: FormatState = {
+    heading,
+    list,
+    quote: !!closestTag(range.startContainer, 'BLOCKQUOTE'),
+    bold: !!closestTag(range.startContainer, 'STRONG'),
+    italic: !!closestTag(range.startContainer, 'EM'),
+    strike: !!closestTag(range.startContainer, 'DEL'),
+    mark: !!closestTag(range.startContainer, 'MARK'),
+    code: !!closestTag(range.startContainer, 'CODE'),
+    link: !!closestTag(range.startContainer, 'A'),
+  };
+  const key = JSON.stringify(state);
+  if (key === lastFormat) return;
+  lastFormat = key;
+  emit('format', state);
+}
+
+function onSelectionChange() {
+  emitFormat();
+}
+
+/* ============================ 对外 API ============================ */
+
+function flush(): string {
+  emitNow();
+  return currentText();
+}
+
+function focusEditor() {
+  host.value?.focus();
+}
+
+function scrollToHeading(id: string) {
+  const target = host.value?.querySelector<HTMLElement>(`#${id}`);
+  const pane = scrollEl.value;
+  if (!target || !pane) return;
+  const offset = target.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop;
+  pane.scrollTo({top: Math.max(0, offset - 12), behavior: 'smooth'});
+}
+
+defineExpose({
+  flush,
+  focusEditor,
+  scrollToHeading,
+  setHeading,
+  toggleInline,
+  toggleList,
+  toggleQuote,
+  insertTable,
+  insertCodeBlock,
+  insertHr,
+  insertLink,
+  insertImage,
+});
+
+/* ============================ 生命周期 ============================ */
+
+watch(
+  () => props.modelValue,
+  value => {
+    if (value === lastEmitted) return;
+    if (value === currentText()) {
+      lastEmitted = value;
+      return;
+    }
+    render(value);
+  },
+);
+
+onMounted(() => {
+  render(props.modelValue);
+  document.addEventListener('selectionchange', onSelectionChange);
+  if (host.value) {
+    observer = new MutationObserver(handleMutations);
+    observer.observe(host.value, {childList: true, subtree: true, characterData: true});
+  }
+});
+
+onBeforeUnmount(() => {
+  clearTimeout(emitTimer);
+  observer?.disconnect();
+  observer = null;
+  document.removeEventListener('selectionchange', onSelectionChange);
+});
+</script>
+
+<template>
+  <div ref="scrollEl" class="wb-scroll">
+    <div
+      ref="host"
+      class="wb-host md-doc"
+      contenteditable="true"
+      spellcheck="false"
+      @input="onInput"
+      @keydown="onKeydown"
+      @paste="onPaste"
+      @click="onClick"
+      @blur="onBlur"
+      @compositionstart="onCompositionStart"
+      @compositionend="onCompositionEnd"></div>
+
+    <div
+      v-if="linkState.open"
+      class="wb-link-pop"
+      :style="{left: `${linkState.x}px`, top: `${linkState.y}px`}"
+      @mousedown.prevent>
+      <input
+        ref="linkInput"
+        v-model="linkState.href"
+        class="wb-link-input"
+        placeholder="输入链接地址"
+        spellcheck="false"
+        @keydown.enter.prevent="applyLink"
+        @keydown.esc.prevent="closeLink" />
+      <button class="wb-link-btn ok" @click="applyLink">确定</button>
+      <button class="wb-link-btn" @click="removeLink">移除</button>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.wb-scroll {
+  /* 编辑区顶部内边距：占位提示要复用同一个值，才能和第一行文字对齐 */
+  --wb-pad-top: 28px;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.wb-host {
+  min-height: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: var(--wb-pad-top) 30px 40vh;
+  outline: none;
+  caret-color: var(--brand);
+}
+
+.wb-host:focus {
+  outline: none;
+}
+
+.wb-b {
+  margin: 0;
+}
+
+.wb-host :deep(p),
+.wb-host :deep(li),
+.wb-host :deep(th),
+.wb-host :deep(td) {
+  position: relative;
+}
+
+/* 空块也要能点进去 */
+.wb-host :deep(p:empty)::after,
+.wb-host :deep(td:empty)::after,
+.wb-host :deep(th:empty)::after,
+.wb-host :deep(li:empty)::after {
+  content: '\200B';
+}
+
+/* ---------- 空文档提示 ---------- */
+/* 提示是段落里的一个不可编辑行内节点（不是浮层，也不是伪元素）：
+   它和正文共用这一行的行盒，光标落在它前面的插入点，
+   所以位置、基线、左边距天然和正文一致，引擎之间也不会有差异。 */
+.wb-host :deep(.wb-ghost) {
+  color: color-mix(in srgb, var(--muted) 70%, transparent);
+  pointer-events: none;
+  user-select: none;
+}
+
+
+/* ---------- 代码块（innerHTML 插入的节点拿不到 scoped 属性，必须 :deep） ---------- */
+.wb-host :deep(.wb-fence) {
+  margin: .9em 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--canvas) 70%, var(--surface));
+}
+
+.wb-host :deep(.wb-fence-bar) {
+  display: flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 74%, transparent);
+  font-size: 10px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  user-select: none;
+}
+
+.wb-host :deep(.wb-code) {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.7;
+  tab-size: 2;
+  color: var(--ink);
+  outline: none;
+}
+
+/* ---------- 任务列表勾选框 ---------- */
+.wb-host :deep(.wb-check) {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 7px;
+  vertical-align: -2px;
+  border: 1px solid color-mix(in srgb, var(--muted) 60%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  cursor: pointer;
+  position: relative;
+}
+
+.wb-host :deep(.wb-check[data-checked='1']) {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
+}
+
+.wb-host :deep(.wb-check[data-checked='1'])::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 4px;
+  height: 8px;
+  border-right: 1.6px solid var(--brand);
+  border-bottom: 1.6px solid var(--brand);
+  transform: rotate(40deg);
+}
+
+.wb-host :deep(li:has(> .wb-check)) {
+  list-style: none;
+  margin-left: -1.15em;
+}
+
+/* ---------- 图片 ---------- */
+.wb-host :deep(.md-img) {
+  cursor: default;
+}
+
+/* ---------- 链接气泡 ---------- */
+.wb-link-pop {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 12px 30px rgb(0 0 0 / 16%);
+}
+
+.wb-link-input {
+  width: 190px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--canvas);
+  color: var(--ink);
+  font-size: 12px;
+  outline: none;
+}
+
+.wb-link-input:focus {
+  border-color: color-mix(in srgb, var(--brand) 46%, transparent);
+}
+
+.wb-link-btn {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.wb-link-btn:hover {
+  background: color-mix(in srgb, var(--brand) 9%, transparent);
+  color: var(--ink);
+}
+
+.wb-link-btn.ok {
+  color: var(--brand);
+}
+</style>

@@ -470,6 +470,109 @@ function renderBlocks(lines: string[], outline: OutlineItem[]): string {
     return out.join('');
 }
 
+/* ============================ 块切分（所见即所得编辑器用） ============================ */
+
+export interface TopBlock {
+    /** 块本身（不含尾部空行），原样保留：没被改动的块保存时逐字节不变 */
+    src: string;
+    /** 块后到下一块之间的回车/空行，同样原样保留 */
+    sep: string;
+}
+
+export interface SplitResult {
+    /** 第一个块之前的内容（文档开头的空行等） */
+    lead: string;
+    blocks: TopBlock[];
+}
+
+/**
+ * 把源码切成顶层块，切分规则与 renderBlocks 一致（同一套正则）。
+ * 编辑器只回写「被改过的块」，其余块的 src/sep 直接原样拼回，
+ * 这样打开文件保存一遍不会把表格分隔线、任务列表、缩进全规范化掉。
+ */
+export function splitTopBlocks(source: string): SplitResult {
+    const normalized = source.replace(/\r\n?/g, '\n');
+    const lines = normalized.split('\n');
+    const starts: number[] = [];
+    let offset = 0;
+    for (const line of lines) {
+        starts.push(offset);
+        offset += line.length + 1;
+    }
+    const lineStart = (index: number) => (index < lines.length ? starts[index] : normalized.length);
+    const lineEnd = (index: number) => (index < lines.length ? starts[index] + lines[index].length : normalized.length);
+
+    const blocks: TopBlock[] = [];
+    let i = 0;
+    let lead = '';
+    let seen = false;
+
+    while (i < lines.length) {
+        if (!lines[i].trim()) {
+            i += 1;
+            continue;
+        }
+        const from = i;
+        let to = i;
+
+        const fence = lines[i].match(RE_FENCE);
+        if (fence) {
+            const marker = fence[1];
+            let cursor = i + 1;
+            while (cursor < lines.length) {
+                const closing = lines[cursor].trim();
+                if (closing.startsWith(marker[0].repeat(marker.length)) && closing.replace(/[`~]/g, '') === '') break;
+                cursor += 1;
+            }
+            to = Math.min(cursor, lines.length - 1);
+        } else if (RE_HEADING.test(lines[i]) || RE_HR.test(lines[i])) {
+            to = i;
+        } else if (RE_QUOTE.test(lines[i])) {
+            let cursor = i;
+            while (cursor < lines.length && (RE_QUOTE.test(lines[cursor]) || (!lines[cursor].trim() && RE_QUOTE.test(lines[cursor + 1] || '')))) {
+                cursor += 1;
+            }
+            to = cursor - 1;
+            while (to > from && !lines[to].trim()) to -= 1;
+        } else if (lines[i].includes('|') && lines[i + 1] !== undefined && RE_TABLE_SEP.test(lines[i + 1]) && lines[i + 1].includes('-')) {
+            let cursor = i + 2;
+            while (cursor < lines.length && lines[cursor].includes('|') && lines[cursor].trim()) cursor += 1;
+            to = cursor - 1;
+        } else if (RE_LIST.test(lines[i])) {
+            const baseIndent = leadingSpaces(lines[i]);
+            let cursor = i + 1;
+            while (cursor < lines.length) {
+                const line = lines[cursor];
+                if (!line.trim()) break;
+                if (RE_LIST.test(line)) {
+                    cursor += 1;
+                    continue;
+                }
+                if (leadingSpaces(line) <= baseIndent) break;
+                cursor += 1;
+            }
+            to = cursor - 1;
+        } else {
+            let cursor = i + 1;
+            while (cursor < lines.length && !isBlockStart(lines[cursor], lines[cursor + 1])) cursor += 1;
+            to = cursor - 1;
+        }
+
+        let j = to + 1;
+        while (j < lines.length && !lines[j].trim()) j += 1;
+        const sepEnd = j < lines.length ? lineStart(j) : normalized.length;
+
+        if (!seen) {
+            lead = normalized.slice(0, lineStart(from));
+            seen = true;
+        }
+        blocks.push({src: normalized.slice(lineStart(from), lineEnd(to)), sep: normalized.slice(lineEnd(to), sepEnd)});
+        i = j;
+    }
+
+    return {lead, blocks};
+}
+
 /* ============================ 对外接口 ============================ */
 
 export function renderMarkdown(source: string): RenderResult {

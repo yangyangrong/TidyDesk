@@ -1,17 +1,20 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, ref, watch} from 'vue';
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import {onBeforeRouteLeave} from 'vue-router';
 import {ask, open as openDialog, save as saveDialog} from '@tauri-apps/plugin-dialog';
 import {invoke} from '@tauri-apps/api/core';
 import {
   Bold,
+  Check,
+  ChevronDown,
   ChevronRight,
   Code2,
-  Columns2,
+  Eye,
   FilePlus2,
   Focus,
-  Heading1,
-  Heading2,
+  FolderOpen,
+  Heading,
+  Highlighter,
   Image as ImageIcon,
   Italic,
   Link2,
@@ -19,15 +22,15 @@ import {
   ListChecks,
   ListOrdered,
   Minus,
+  PenLine,
   Quote,
   Save,
   SquareCode,
   Strikethrough,
   Table2,
-  Undo2,
-  FolderOpen,
 } from 'lucide-vue-next';
-import {countStats, type OutlineItem, renderMarkdown} from '../services/markdown';
+import {countStats, renderMarkdown, type OutlineItem} from '../services/markdown';
+import MarkdownWysiwyg, {type FormatState} from '../components/MarkdownWysiwyg.vue';
 
 interface MarkdownDoc {
   path: string;
@@ -60,7 +63,6 @@ const notice = ref('');
 const busy = ref(false);
 let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
-/** 提示几秒后自动淡出，状态栏回到「保存状态 · 行号」。 */
 function flash(message: string, ms = 4500) {
   notice.value = message;
   clearTimeout(noticeTimer);
@@ -72,28 +74,55 @@ const isTauri = computed(() => typeof window !== 'undefined' && '__TAURI_INTERNA
 
 /* ============================ 视图状态 ============================ */
 
+/** 默认进「所见即所得」：不显示 `#`/`-`/`**`，格式靠工具栏与快捷键 */
+const mode = ref<'wysiwyg' | 'source'>('wysiwyg');
 const focus = ref(false);
-const showPreview = ref(true);
+const wys = ref<InstanceType<typeof MarkdownWysiwyg> | null>(null);
 const editorEl = ref<HTMLTextAreaElement | null>(null);
 const previewEl = ref<HTMLElement | null>(null);
 const cursorLine = ref(1);
 
-/** 输入 → 渲染之间留一点延迟，长文档连续敲字不至于卡住光标。 */
+const outline = ref<OutlineItem[]>([]);
+const format = ref<FormatState>({
+  heading: 0, list: '', quote: false, bold: false, italic: false, strike: false, mark: false, code: false, link: false,
+});
+
+const stats = computed(() => countStats(content.value));
+const docBytes = computed(() => new TextEncoder().encode(content.value).length);
+const saveLabel = computed(() => (dirty.value ? '保存*' : '保存'));
+
+/* ---------------- 源码模式的预览渲染 ---------------- */
+
 const renderSource = ref('');
 let renderTimer: ReturnType<typeof setTimeout> | undefined;
 
 watch(content, value => {
+  if (mode.value !== 'source') return;
   clearTimeout(renderTimer);
   renderTimer = setTimeout(() => { renderSource.value = value; }, 90);
 }, {immediate: true});
 
 const rendered = computed(() => renderMarkdown(renderSource.value));
-const outline = computed<OutlineItem[]>(() => rendered.value.outline);
-const stats = computed(() => countStats(content.value));
 
-/* ============================ 预览图片解析 ============================ */
+watch(rendered, value => {
+  if (mode.value === 'source') outline.value = value.outline;
+  void nextTick(resolveImages);
+});
 
-/** 相对图片按「文档所在目录」解析成 data URL；同一张图只读一次。 */
+function setMode(next: 'wysiwyg' | 'source') {
+  if (mode.value === next) return;
+  flushEditor();
+  mode.value = next;
+  format.value = {heading: 0, list: '', quote: false, bold: false, italic: false, strike: false, mark: false, code: false, link: false};
+  if (next === 'source') {
+    renderSource.value = content.value;
+    outline.value = renderMarkdown(content.value).outline;
+  }
+  try { localStorage.setItem('md-mode', next); } catch { /* 隐私模式下忽略 */ }
+}
+
+/* ============================ 图片路径解析 ============================ */
+
 const imageCache = new Map<string, string>();
 
 function dirOf(path: string): string {
@@ -101,38 +130,35 @@ function dirOf(path: string): string {
   return index > 0 ? path.slice(0, index) : '';
 }
 
+async function resolveImage(rel: string): Promise<string | null> {
+  const base = filePath.value ? dirOf(filePath.value) : '';
+  if (!base || !rel) return null;
+  const abs = `${base}/${rel.replace(/^\.\//, '')}`;
+  const cached = imageCache.get(abs);
+  if (cached) return cached;
+  try {
+    const url = await invoke<string>('read_image_data_url', {path: abs});
+    imageCache.set(abs, url);
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+/** 源码模式右侧预览的图片分辨率 */
 async function resolveImages() {
   await nextTick();
   const root = previewEl.value;
   if (!root) return;
-  const base = filePath.value ? dirOf(filePath.value) : '';
   for (const img of Array.from(root.querySelectorAll<HTMLImageElement>('img[data-rel]'))) {
     const rel = img.dataset.rel || '';
     if (!rel || img.dataset.loaded === '1') continue;
-    if (!base) {
-      img.classList.add('md-img-missing');
-      continue;
-    }
-    const abs = `${base}/${rel.replace(/^\.\//, '')}`;
-    const cached = imageCache.get(abs);
-    if (cached) {
-      img.src = cached;
-      img.dataset.loaded = '1';
-      continue;
-    }
-    try {
-      const url = await invoke<string>('read_image_data_url', {path: abs});
-      imageCache.set(abs, url);
-      img.src = url;
-      img.dataset.loaded = '1';
-    } catch {
-      img.classList.add('md-img-missing');
-      img.dataset.loaded = '1';
-    }
+    img.dataset.loaded = '1';
+    const url = await resolveImage(rel);
+    if (url) img.src = url;
+    else img.classList.add('md-img-missing');
   }
 }
-
-watch(() => rendered.value.html, () => { void resolveImages(); });
 
 /* ============================ 打开 / 保存 ============================ */
 
@@ -146,6 +172,13 @@ async function confirmDiscard(): Promise<boolean> {
   }
 }
 
+/** 保存前把编辑器里还没回写的那一点内容落下来 */
+function flushEditor() {
+  if (mode.value !== 'wysiwyg' || !wys.value) return;
+  const text = wys.value.flush();
+  if (typeof text === 'string' && text !== content.value) content.value = text;
+}
+
 async function loadDoc(path: string) {
   try {
     const doc = await invoke<MarkdownDoc>('read_markdown', {path});
@@ -156,6 +189,7 @@ async function loadDoc(path: string) {
     fileName.value = doc.name;
     fileModified.value = doc.modified || '';
     imageCache.clear();
+    outline.value = renderMarkdown(doc.content).outline;
     flash(doc.modified ? `已打开 ${doc.name}（${doc.modified} 修改）` : `已打开 ${doc.name}`);
   } catch (e) {
     flash('打开失败：' + String(e), 8000);
@@ -179,6 +213,7 @@ async function openDoc() {
 }
 
 async function saveDoc() {
+  flushEditor();
   if (!filePath.value) return saveAs();
   if (!isTauri.value) { notice.value = '浏览器模式无法写文件，请在桌面端使用'; return; }
   busy.value = true;
@@ -196,6 +231,7 @@ async function saveDoc() {
 }
 
 async function saveAs() {
+  flushEditor();
   if (!isTauri.value) { notice.value = '浏览器模式无法写文件，请在桌面端使用'; return; }
   try {
     const target = await saveDialog({
@@ -222,9 +258,11 @@ async function newDoc() {
   filePath.value = '';
   fileName.value = '未命名.md';
   fileModified.value = '';
+  outline.value = [];
   imageCache.clear();
   flash('已新建空白文档');
   await nextTick();
+  wys.value?.focusEditor();
   editorEl.value?.focus();
 }
 
@@ -233,7 +271,7 @@ onBeforeRouteLeave(async () => {
   return await confirmDiscard();
 });
 
-/* ============================ 编辑操作 ============================ */
+/* ============================ 源码模式的编辑操作 ============================ */
 
 interface EditResult {
   text: string;
@@ -254,15 +292,15 @@ async function applyEdit(transform: (text: string, start: number, end: number) =
 
 function wrapSelection(before: string, after = before) {
   void applyEdit((text, start, end) => {
-    const sel = text.slice(start, end);
-    if (sel.length >= before.length + after.length && sel.startsWith(before) && sel.endsWith(after)) {
-      const inner = sel.slice(before.length, sel.length - after.length);
+    const selected = text.slice(start, end);
+    if (selected.length >= before.length + after.length && selected.startsWith(before) && selected.endsWith(after)) {
+      const inner = selected.slice(before.length, selected.length - after.length);
       return {text: text.slice(0, start) + inner + text.slice(end), start, end: start + inner.length};
     }
     return {
-      text: text.slice(0, start) + before + sel + after + text.slice(end),
+      text: text.slice(0, start) + before + selected + after + text.slice(end),
       start: start + before.length,
-      end: start + before.length + sel.length,
+      end: start + before.length + selected.length,
     };
   });
 }
@@ -275,7 +313,6 @@ function insertText(snippet: string) {
   }));
 }
 
-/** 行首前缀：选中多行时逐行加/去，便于列表、引用、标题。 */
 function prefixLines(prefix: string | ((index: number) => string), pattern: RegExp) {
   void applyEdit((text, start, end) => {
     const lineStart = text.lastIndexOf('\n', start - 1) + 1;
@@ -288,54 +325,12 @@ function prefixLines(prefix: string | ((index: number) => string), pattern: RegE
       .map((line, index) => {
         if (!line.trim()) return line;
         if (allPrefixed) return line.replace(pattern, '');
-        return typeof prefix === 'string' ? prefix + line.replace(pattern, '') : prefix(index) + line.replace(pattern, '');
+        return (typeof prefix === 'string' ? prefix : prefix(index)) + line.replace(pattern, '');
       })
       .join('\n');
     return {text: text.slice(0, lineStart) + next + text.slice(lineEnd), start: lineStart, end: lineStart + next.length};
   });
 }
-
-function toggleHeading(level: number) {
-  prefixLines(`${'#'.repeat(level)} `, /^#{1,6}\s+/);
-}
-
-function toggleQuote() {
-  prefixLines('> ', /^>\s?/);
-}
-
-function toggleBullet() {
-  prefixLines('- ', /^[-*+]\s+/);
-}
-
-function toggleOrdered() {
-  prefixLines(index => `${index + 1}. `, /^\d{1,9}[.)]\s+/);
-}
-
-function toggleTask() {
-  prefixLines('- [ ] ', /^[-*+]\s+\[[ xX]\]\s+/);
-}
-
-function insertLink() {
-  void applyEdit((text, start, end) => {
-    const sel = text.slice(start, end) || '链接文字';
-    const snippet = `[${sel}](https://)`;
-    return {
-      text: text.slice(0, start) + snippet + text.slice(end),
-      start: start + sel.length + 3,
-      end: start + sel.length + 11,
-    };
-  });
-}
-
-function insertTable() {
-  insertText('| 列 1 | 列 2 |\n| --- | --- |\n| 内容 | 内容 |\n');
-}
-
-function insertCodeBlock() {
-  insertText('```js\n\n```\n');
-}
-
-/* ============================ 快捷键与列表续行 ============================ */
 
 function currentLine(): {start: number; end: number; text: string} {
   const ta = editorEl.value;
@@ -353,7 +348,6 @@ function syncCursorLine() {
   cursorLine.value = content.value.slice(0, ta.selectionStart).split('\n').length;
 }
 
-/** 在列表项里回车自动续上标记；空项回车则退出列表。 */
 function continueList(event: KeyboardEvent) {
   const line = currentLine();
   const match = line.text.match(/^(\s*)([-*+]|\d{1,9}[.)])\s+(\[[ xX]\]\s+)?(.*)$/);
@@ -361,7 +355,6 @@ function continueList(event: KeyboardEvent) {
   event.preventDefault();
   const [, indent, marker, task, rest] = match;
   if (!rest.trim()) {
-    // 空列表项：整行只留缩进，等于退出列表
     void applyEdit(text => ({
       text: text.slice(0, line.start) + indent + text.slice(line.end),
       start: line.start + indent.length,
@@ -374,31 +367,114 @@ function continueList(event: KeyboardEvent) {
     const digits = marker.replace(/[.)]$/, '');
     nextMarker = `${Number(digits) + 1}${marker.endsWith(')') ? ')' : '.'}`;
   }
-  const snippet = `\n${indent}${nextMarker} ${task ? '[ ] ' : ''}`;
-  insertText(snippet);
+  insertText(`\n${indent}${nextMarker} ${task ? '[ ] ' : ''}`);
 }
 
-function onKeydown(event: KeyboardEvent) {
+function onSourceKeydown(event: KeyboardEvent) {
   if (event.isComposing) return;
   const mod = event.metaKey || event.ctrlKey;
   const key = event.key.toLowerCase();
 
-  if (mod && key === 's') {
-    event.preventDefault();
-    if (event.shiftKey) void saveAs(); else void saveDoc();
-    return;
-  }
+  if (mod && key === 's') { event.preventDefault(); if (event.shiftKey) void saveAs(); else void saveDoc(); return; }
   if (mod && key === 'o') { event.preventDefault(); void openDoc(); return; }
   if (mod && key === 'n') { event.preventDefault(); void newDoc(); return; }
   if (mod && key === 'b') { event.preventDefault(); wrapSelection('**'); return; }
   if (mod && key === 'i') { event.preventDefault(); wrapSelection('*'); return; }
   if (mod && key === 'e') { event.preventDefault(); wrapSelection('`'); return; }
-  if (mod && key === 'k') { event.preventDefault(); insertLink(); return; }
+  if (mod && key === 'k') { event.preventDefault(); doLink(); return; }
+  if (mod && !event.shiftKey && /^[0-6]$/.test(key)) { event.preventDefault(); doHeading(Number(key)); return; }
   if (mod && event.shiftKey && key === 'p') { event.preventDefault(); focus.value = !focus.value; return; }
   if (event.key === 'Escape' && focus.value) { focus.value = false; return; }
   if (event.key === 'Tab') { event.preventDefault(); insertText('  '); return; }
   if (event.key === 'Enter' && !event.shiftKey && !event.altKey) continueList(event);
 }
+
+/* ============================ 工具栏命令（两种模式共用入口） ============================ */
+
+function doHeading(level: number) {
+  menuOpen.value = false;
+  if (mode.value === 'wysiwyg') { wys.value?.setHeading(level); return; }
+  if (level === 0) prefixLines('', /^#{1,6}\s+/);
+  else prefixLines(`${'#'.repeat(level)} `, /^#{1,6}\s+/);
+}
+
+function doInline(kind: 'bold' | 'italic' | 'strike' | 'mark' | 'code') {
+  if (mode.value === 'wysiwyg') { wys.value?.toggleInline(kind); return; }
+  const marks: Record<string, string> = {bold: '**', italic: '*', strike: '~~', mark: '==', code: '`'};
+  wrapSelection(marks[kind]);
+}
+
+function doList(kind: 'ul' | 'ol' | 'task') {
+  if (mode.value === 'wysiwyg') { wys.value?.toggleList(kind); return; }
+  if (kind === 'ul') prefixLines('- ', /^[-*+]\s+/);
+  else if (kind === 'ol') prefixLines(index => `${index + 1}. `, /^\d{1,9}[.)]\s+/);
+  else prefixLines('- [ ] ', /^[-*+]\s+\[[ xX]\]\s+/);
+}
+
+function doQuote() {
+  if (mode.value === 'wysiwyg') { wys.value?.toggleQuote(); return; }
+  prefixLines('> ', /^>\s?/);
+}
+
+function doLink() {
+  if (mode.value === 'wysiwyg') { wys.value?.insertLink(); return; }
+  void applyEdit((text, start, end) => {
+    const selected = text.slice(start, end) || '链接文字';
+    const snippet = `[${selected}](https://)`;
+    return {
+      text: text.slice(0, start) + snippet + text.slice(end),
+      start: start + selected.length + 3,
+      end: start + selected.length + 11,
+    };
+  });
+}
+
+function doTable() {
+  if (mode.value === 'wysiwyg') { wys.value?.insertTable(); return; }
+  insertText('| 列 1 | 列 2 |\n| --- | --- |\n| 内容 | 内容 |\n');
+}
+
+function doCodeBlock() {
+  if (mode.value === 'wysiwyg') { wys.value?.insertCodeBlock(); return; }
+  insertText('```js\n\n```\n');
+}
+
+function doHr() {
+  if (mode.value === 'wysiwyg') { wys.value?.insertHr(); return; }
+  insertText('\n---\n');
+}
+
+function doImageHint() {
+  flash('直接截图后粘贴到正文，图片会存进文档同目录的 assets/', 8000);
+}
+
+/* ============================ 段落格式菜单 ============================ */
+
+const menuOpen = ref(false);
+
+function toggleMenu() {
+  menuOpen.value = !menuOpen.value;
+}
+
+function closeMenu(event: MouseEvent) {
+  const target = event.target as HTMLElement | null;
+  if (target?.closest('.md-format')) return;
+  menuOpen.value = false;
+}
+
+const headingOptions = [
+  {level: 0, label: '正文', hint: '⌘0'},
+  {level: 1, label: '一级标题', hint: '⌘1'},
+  {level: 2, label: '二级标题', hint: '⌘2'},
+  {level: 3, label: '三级标题', hint: '⌘3'},
+  {level: 4, label: '四级标题', hint: '⌘4'},
+  {level: 5, label: '五级标题', hint: '⌘5'},
+];
+
+const headingLabel = computed(() => {
+  const level = format.value.heading;
+  return headingOptions.find(item => item.level === level)?.label ?? '正文';
+});
 
 /* ============================ 粘贴图片 ============================ */
 
@@ -411,20 +487,8 @@ function readAsDataUrl(file: File): Promise<string> {
   });
 }
 
-async function onPaste(event: ClipboardEvent) {
-  const items = event.clipboardData?.items;
-  if (!items) return;
-  let file: File | null = null;
-  for (const item of Array.from(items)) {
-    if (item.kind === 'file' && item.type.startsWith('image/')) {
-      file = item.getAsFile();
-      break;
-    }
-  }
-  if (!file) return;
-  event.preventDefault();
-  if (!isTauri.value) { notice.value = '浏览器模式无法保存图片，请在桌面端使用'; return; }
-
+async function onPasteImage(file: File) {
+  if (!isTauri.value) { flash('浏览器模式无法保存图片，请在桌面端使用', 8000); return; }
   if (!filePath.value) {
     flash('图片要存进文档同目录的 assets，请先保存文档', 8000);
     await saveAs();
@@ -434,24 +498,30 @@ async function onPaste(event: ClipboardEvent) {
   try {
     const dataUrl = await readAsDataUrl(file);
     const saved = await invoke<SavedImage>('save_markdown_image', {docPath: filePath.value, dataBase64: dataUrl});
-    insertText(`![](${saved.relPath})`);
+    if (mode.value === 'wysiwyg') wys.value?.insertImage(saved.relPath);
+    else insertText(`![](${saved.relPath})`);
     flash(`图片已保存：${saved.relPath}`);
   } catch (e) {
     flash('保存图片失败：' + String(e), 8000);
   }
 }
 
-/* ============================ 滚动同步与大纲跳转 ============================ */
+/* ============================ 大纲跳转 / 滚动同步 ============================ */
 
-/**
- * 双向滚动同步用「时间锁」而不是 rAF：用代码设置 scrollTop 触发的 scroll 事件是异步派发的，
- * rAF 那一帧早于事件到达，锁已经被清掉，于是两侧互相抢着回滚（表现为大纲跳转被弹回顶部）。
- */
 let syncLock = 0;
+
+function jumpTo(item: OutlineItem) {
+  if (mode.value === 'wysiwyg') { wys.value?.scrollToHeading(item.id); return; }
+  const pane = previewEl.value;
+  const target = pane?.querySelector<HTMLElement>(`#${item.id}`);
+  if (!pane || !target) return;
+  const offset = target.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop;
+  pane.scrollTo({top: Math.max(0, offset - 12), behavior: 'smooth'});
+}
 
 function onEditorScroll() {
   syncCursorLine();
-  if (!showPreview.value || focus.value) return;
+  if (mode.value !== 'source' || focus.value) return;
   const ta = editorEl.value;
   const pane = previewEl.value;
   if (!ta || !pane) return;
@@ -463,7 +533,7 @@ function onEditorScroll() {
 }
 
 function onPreviewScroll() {
-  if (!showPreview.value || focus.value) return;
+  if (mode.value !== 'source' || focus.value) return;
   const ta = editorEl.value;
   const pane = previewEl.value;
   if (!ta || !pane) return;
@@ -474,18 +544,7 @@ function onPreviewScroll() {
   ta.scrollTop = (ta.scrollHeight - ta.clientHeight) * ratio;
 }
 
-function jumpTo(item: OutlineItem) {
-  const pane = previewEl.value;
-  const target = pane?.querySelector<HTMLElement>(`#${item.id}`);
-  if (!pane || !target) return;
-  // 用相对滚动容器的位移算，别依赖 offsetTop（正文没有定位祖先时会算到整页）
-  const offset = target.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop;
-  pane.scrollTo({top: Math.max(0, offset - 12), behavior: 'smooth'});
-}
-
 /* ============================ 杂项 ============================ */
-
-const saveLabel = computed(() => (dirty.value ? '保存*' : '保存'));
 
 function fmtBytes(bytes: number): string {
   if (!bytes) return '0 B';
@@ -494,13 +553,62 @@ function fmtBytes(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
 }
 
-const docBytes = computed(() => new TextEncoder().encode(content.value).length);
+function onCommand(name: 'save' | 'save-as' | 'open' | 'new' | 'focus') {
+  if (name === 'save') void saveDoc();
+  else if (name === 'save-as') void saveAs();
+  else if (name === 'open') void openDoc();
+  else if (name === 'new') void newDoc();
+  else focus.value = !focus.value;
+}
 
-onBeforeUnmount(() => { clearTimeout(renderTimer); clearTimeout(noticeTimer); });
+/** 窗口级快捷键：焦点不在正文里（点过大纲、点过工具栏）也能 ⌘S 保存 */
+function onWindowKeydown(event: KeyboardEvent) {
+  if (event.isComposing) return;
+  if (event.key === 'Escape' && focus.value) {
+    focus.value = false;
+    return;
+  }
+  const mod = event.metaKey || event.ctrlKey;
+  if (!mod || event.defaultPrevented || event.altKey) return;
+  const key = event.key.toLowerCase();
+  if (key === 's') {
+    event.preventDefault();
+    if (event.shiftKey) void saveAs();
+    else void saveDoc();
+    return;
+  }
+  if (key === 'o') { event.preventDefault(); void openDoc(); return; }
+  if (key === 'n') { event.preventDefault(); void newDoc(); return; }
+  if (event.shiftKey && key === 'p') { event.preventDefault(); focus.value = !focus.value; }
+}
+
+const blockLabel = computed(() => {
+  if (format.value.quote) return '引用';
+  if (format.value.heading) return `H${format.value.heading}`;
+  if (format.value.list) return '列表';
+  return '正文';
+});
+
+onMounted(() => {
+  try {
+    const stored = localStorage.getItem('md-mode');
+    if (stored === 'source' || stored === 'wysiwyg') mode.value = stored;
+  } catch { /* 忽略 */ }
+  if (mode.value === 'source') renderSource.value = content.value;
+  document.addEventListener('click', closeMenu);
+  window.addEventListener('keydown', onWindowKeydown);
+});
+
+onBeforeUnmount(() => {
+  clearTimeout(renderTimer);
+  clearTimeout(noticeTimer);
+  document.removeEventListener('click', closeMenu);
+  window.removeEventListener('keydown', onWindowKeydown);
+});
 </script>
 
 <template>
-  <div class="md-app" :class="{focus, 'no-preview': !showPreview}">
+  <div class="md-app" :class="{focus, source: mode === 'source'}">
     <!-- 顶部：文件名与文件操作 -->
     <header class="md-bar">
       <div class="md-file">
@@ -527,9 +635,14 @@ onBeforeUnmount(() => { clearTimeout(renderTimer); clearTimeout(noticeTimer); })
           <ChevronRight :size="15"/>另存为
         </button>
         <span class="md-divider"></span>
-        <button class="md-btn" title="切换预览（⇧⌘P 进入专注模式）" @click="showPreview = !showPreview">
-          <Columns2 :size="15"/>{{ showPreview ? '隐藏预览' : '显示预览' }}
-        </button>
+        <div class="md-seg" role="group" aria-label="编辑模式">
+          <button :class="{on: mode === 'wysiwyg'}" title="所见即所得：不显示语法符号" @click="setMode('wysiwyg')">
+            <PenLine :size="14"/>可视化
+          </button>
+          <button :class="{on: mode === 'source'}" title="源码模式：见到 markdown 原文" @click="setMode('source')">
+            <Eye :size="14"/>源码
+          </button>
+        </div>
         <button class="md-btn" :class="{active: focus}" title="专注模式：只留正文，Esc 退出" @click="focus = !focus">
           <Focus :size="15"/>{{ focus ? '退出专注' : '专注' }}
         </button>
@@ -553,60 +666,92 @@ onBeforeUnmount(() => { clearTimeout(renderTimer); clearTimeout(noticeTimer); })
         </div>
       </aside>
 
-      <div class="md-panes" :class="{'is-single': focus || !showPreview}">
-        <!-- 源码 -->
-        <section class="md-editor">
-          <div v-if="!focus" class="md-toolbar">
-            <button title="一级标题" @click="toggleHeading(1)"><Heading1 :size="15"/></button>
-            <button title="二级标题" @click="toggleHeading(2)"><Heading2 :size="15"/></button>
-            <span class="md-tool-sep"></span>
-            <button title="加粗（⌘B）" @click="wrapSelection('**')"><Bold :size="15"/></button>
-            <button title="斜体（⌘I）" @click="wrapSelection('*')"><Italic :size="15"/></button>
-            <button title="删除线" @click="wrapSelection('~~')"><Strikethrough :size="15"/></button>
-            <button title="行内代码（⌘E）" @click="wrapSelection('`')"><Code2 :size="15"/></button>
-            <span class="md-tool-sep"></span>
-            <button title="无序列表" @click="toggleBullet"><List :size="15"/></button>
-            <button title="有序列表" @click="toggleOrdered"><ListOrdered :size="15"/></button>
-            <button title="任务列表" @click="toggleTask"><ListChecks :size="15"/></button>
-            <button title="引用" @click="toggleQuote"><Quote :size="15"/></button>
-            <span class="md-tool-sep"></span>
-            <button title="链接（⌘K）" @click="insertLink"><Link2 :size="15"/></button>
-            <button title="图片：直接粘贴到正文即可" @click="notice = '截图后直接 ⌘V 粘贴，图片会存进文档同目录的 assets/'"><ImageIcon :size="15"/></button>
-            <button title="表格" @click="insertTable"><Table2 :size="15"/></button>
-            <button title="代码块" @click="insertCodeBlock"><SquareCode :size="15"/></button>
-            <button title="分隔线" @click="insertText('\n---\n')"><Minus :size="15"/></button>
-          </div>
-
-          <div class="md-area-wrap">
-            <textarea
-              ref="editorEl"
-              v-model="content"
-              class="md-area"
-              spellcheck="false"
-              placeholder="在这里开始写 Markdown……&#10;&#10;可以直接粘贴截图，图片会保存到文档同目录的 assets/ 下。"
-              @scroll="onEditorScroll"
-              @keydown="onKeydown"
-              @keyup="syncCursorLine"
-              @click="syncCursorLine"
-              @paste="onPaste"></textarea>
-          </div>
-        </section>
-
-        <!-- 预览 -->
-        <section v-if="showPreview && !focus" class="md-preview-wrap">
-          <div class="md-preview-head">
-            <span>预览</span>
-            <span class="md-preview-note">{{ stats.words }} 字</span>
-          </div>
-          <div ref="previewEl" class="md-preview" @scroll="onPreviewScroll">
-            <article v-if="rendered.html" class="md-doc" v-html="rendered.html"></article>
-            <div v-else class="md-empty">
-              <div class="md-empty-art"><Undo2 :size="18"/></div>
-              <b>右侧实时渲染</b>
-              <span>标题、列表、表格、代码块、引用都会即时呈现；粘贴的截图会自动落到 assets/。</span>
+      <div class="md-main">
+        <!-- 工具栏 -->
+        <div v-if="!focus" class="md-toolbar" @mousedown.prevent>
+          <div class="md-format">
+            <button class="md-format-trigger" :class="{active: menuOpen || format.heading > 0}" @click.stop="toggleMenu">
+              <Heading :size="15"/>
+              <span class="md-format-label">{{ headingLabel }}</span>
+              <ChevronDown :size="12"/>
+            </button>
+            <div v-if="menuOpen" class="md-menu">
+              <button
+                v-for="option in headingOptions"
+                :key="option.level"
+                class="md-menu-item"
+                :class="{on: format.heading === option.level}"
+                @click.stop="doHeading(option.level)">
+                <span class="md-menu-text" :class="`is-h${option.level}`">{{ option.label }}</span>
+                <span class="md-menu-hint">{{ option.hint }}</span>
+                <Check v-if="format.heading === option.level" :size="13" class="md-menu-check"/>
+              </button>
             </div>
           </div>
-        </section>
+
+          <span class="md-tool-sep"></span>
+          <button title="加粗（⌘B）" :class="{active: mode === 'wysiwyg' && format.bold}" @click="doInline('bold')"><Bold :size="15"/></button>
+          <button title="斜体（⌘I）" :class="{active: mode === 'wysiwyg' && format.italic}" @click="doInline('italic')"><Italic :size="15"/></button>
+          <button title="删除线（⇧⌘X）" :class="{active: mode === 'wysiwyg' && format.strike}" @click="doInline('strike')"><Strikethrough :size="15"/></button>
+          <button title="高亮（⇧⌘H）" :class="{active: mode === 'wysiwyg' && format.mark}" @click="doInline('mark')"><Highlighter :size="15"/></button>
+          <button title="行内代码（⌘E）" :class="{active: mode === 'wysiwyg' && format.code}" @click="doInline('code')"><Code2 :size="15"/></button>
+          <span class="md-tool-sep"></span>
+          <button title="无序列表（⇧⌘8）" :class="{active: format.list === 'ul'}" @click="doList('ul')"><List :size="15"/></button>
+          <button title="有序列表（⇧⌘7）" :class="{active: format.list === 'ol'}" @click="doList('ol')"><ListOrdered :size="15"/></button>
+          <button title="任务列表（⇧⌘9）" :class="{active: format.list === 'task'}" @click="doList('task')"><ListChecks :size="15"/></button>
+          <button title="引用（⇧⌘Q）" :class="{active: format.quote}" @click="doQuote"><Quote :size="15"/></button>
+          <span class="md-tool-sep"></span>
+          <button title="链接（⌘K）" :class="{active: mode === 'wysiwyg' && format.link}" @click="doLink"><Link2 :size="15"/></button>
+          <button title="图片：直接粘贴到正文" @click="doImageHint"><ImageIcon :size="15"/></button>
+          <button title="表格" @click="doTable"><Table2 :size="15"/></button>
+          <button title="代码块" @click="doCodeBlock"><SquareCode :size="15"/></button>
+          <button title="分隔线" @click="doHr"><Minus :size="15"/></button>
+        </div>
+
+        <!-- 所见即所得 -->
+        <MarkdownWysiwyg
+          v-if="mode === 'wysiwyg'"
+          ref="wys"
+          :model-value="content"
+          :image-resolver="resolveImage"
+          @update:model-value="content = $event"
+          @outline="outline = $event"
+          @format="format = $event"
+          @paste-image="onPasteImage"
+          @command="onCommand" />
+
+        <!-- 源码 -->
+        <div v-else class="md-panes">
+          <section class="md-editor">
+            <div class="md-area-wrap">
+              <textarea
+                ref="editorEl"
+                v-model="content"
+                class="md-area"
+                spellcheck="false"
+                placeholder="在这里开始写 Markdown……"
+                @scroll="onEditorScroll"
+                @keydown="onSourceKeydown"
+                @keyup="syncCursorLine"
+                @click="syncCursorLine"></textarea>
+            </div>
+          </section>
+
+          <section v-if="!focus" class="md-preview-wrap">
+            <div class="md-preview-head">
+              <span>预览</span>
+              <span class="md-preview-note">{{ stats.words }} 字</span>
+            </div>
+            <div ref="previewEl" class="md-preview" @scroll="onPreviewScroll">
+              <article v-if="rendered.html" class="md-doc" v-html="rendered.html"></article>
+              <div v-else class="md-empty">
+                <div class="md-empty-art"><PenLine :size="18"/></div>
+                <b>左侧源码，右侧实时渲染</b>
+                <span>不想看语法符号就切回「可视化」，标题、列表、加粗都用工具栏或快捷键。</span>
+              </div>
+            </div>
+          </section>
+        </div>
       </div>
     </div>
 
@@ -615,12 +760,12 @@ onBeforeUnmount(() => { clearTimeout(renderTimer); clearTimeout(noticeTimer); })
       <span>{{ stats.words }} 字</span>
       <span>{{ docBytes ? fmtBytes(docBytes) : '0 B' }}</span>
       <span>{{ stats.lines }} 行</span>
-      <span>约 {{ stats.minutes }} 分钟读完</span>
+      <span>{{ mode === 'wysiwyg' ? blockLabel : `第 ${cursorLine} 行` }}</span>
       <span class="md-status-grow"></span>
       <span v-if="notice" class="md-notice">{{ notice }}</span>
       <span v-if="focus" class="md-hint">专注模式 · Esc 退出</span>
       <span v-else class="md-hint">
-        {{ dirty ? '未保存' : (filePath ? '已保存' : '草稿') }} · 第 {{ cursorLine }} 行
+        {{ dirty ? '未保存' : (filePath ? '已保存' : '草稿') }} · {{ mode === 'wysiwyg' ? '所见即所得' : '源码' }}
       </span>
     </footer>
   </div>
@@ -674,7 +819,7 @@ onBeforeUnmount(() => { clearTimeout(renderTimer); clearTimeout(noticeTimer); })
 .md-path {
   font-size: 10px;
   color: var(--muted);
-  max-width: 340px;
+  max-width: 320px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -733,11 +878,55 @@ onBeforeUnmount(() => { clearTimeout(renderTimer); clearTimeout(noticeTimer); })
   background: var(--line);
 }
 
+/* ---------- 模式切换 ---------- */
+.md-seg {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--canvas) 60%, transparent);
+}
+
+.md-seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+
+.md-seg button:hover {
+  color: var(--ink);
+}
+
+.md-seg button.on {
+  background: color-mix(in srgb, var(--brand) 13%, transparent);
+  color: var(--brand);
+}
+
 /* ---------- 主体 ---------- */
 .md-body {
   flex: 1;
   min-height: 0;
   display: flex;
+}
+
+.md-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .md-outline {
@@ -805,7 +994,138 @@ onBeforeUnmount(() => { clearTimeout(renderTimer); clearTimeout(noticeTimer); })
 .md-outline-item.lv5,
 .md-outline-item.lv6 { padding-left: 44px; font-size: 11px; }
 
-/* ---------- 双栏 ---------- */
+/* ---------- 工具栏 ---------- */
+.md-toolbar {
+  flex: 0 0 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 0 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  background: color-mix(in srgb, var(--surface) 40%, transparent);
+  overflow: visible;
+}
+
+.md-toolbar > button {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+
+.md-toolbar > button:hover {
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+  color: var(--brand);
+}
+
+.md-toolbar > button.active {
+  background: color-mix(in srgb, var(--brand) 13%, transparent);
+  color: var(--brand);
+}
+
+.md-tool-sep {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 15px;
+  margin: 0 5px;
+  background: var(--line);
+}
+
+/* ---------- 段落格式下拉 ---------- */
+.md-format {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.md-format-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.md-format-trigger:hover,
+.md-format-trigger.active {
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+  color: var(--brand);
+}
+
+.md-format-label {
+  min-width: 44px;
+  text-align: left;
+}
+
+.md-menu {
+  position: absolute;
+  top: 34px;
+  left: 0;
+  z-index: 40;
+  min-width: 190px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 14px 34px rgb(0 0 0 / 16%);
+}
+
+.md-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.md-menu-item:hover {
+  background: color-mix(in srgb, var(--brand) 9%, transparent);
+}
+
+.md-menu-item.on {
+  color: var(--brand);
+}
+
+.md-menu-text {
+  flex: 1;
+  text-align: left;
+}
+
+.md-menu-text.is-h1 { font-size: 15px; font-weight: 650; }
+.md-menu-text.is-h2 { font-size: 13.5px; font-weight: 600; }
+.md-menu-text.is-h3 { font-size: 12.5px; font-weight: 600; }
+.md-menu-text.is-h4,
+.md-menu-text.is-h5 { font-size: 12px; }
+
+.md-menu-hint {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.md-menu-check {
+  color: var(--brand);
+}
+
+/* ---------- 源码模式 ---------- */
 .md-panes {
   flex: 1;
   min-width: 0;
@@ -824,48 +1144,6 @@ onBeforeUnmount(() => { clearTimeout(renderTimer); clearTimeout(noticeTimer); })
   min-width: 0;
   min-height: 0;
   border-right: 1px solid var(--line);
-}
-
-.md-panes.is-single .md-editor {
-  border-right: 0;
-}
-
-.md-toolbar {
-  flex: 0 0 38px;
-  height: 38px;
-  display: flex;
-  align-items: center;
-  gap: 1px;
-  padding: 0 10px;
-  overflow-x: auto;
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
-  scrollbar-width: none;
-}
-
-.md-toolbar button {
-  flex: 0 0 auto;
-  width: 28px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.md-toolbar button:hover {
-  background: color-mix(in srgb, var(--brand) 10%, transparent);
-  color: var(--brand);
-}
-
-.md-tool-sep {
-  flex: 0 0 auto;
-  width: 1px;
-  height: 15px;
-  margin: 0 5px;
-  background: var(--line);
 }
 
 .md-area-wrap {
@@ -900,7 +1178,6 @@ onBeforeUnmount(() => { clearTimeout(renderTimer); clearTimeout(noticeTimer); })
   line-height: 2;
 }
 
-/* ---------- 预览 ---------- */
 .md-preview-wrap {
   display: flex;
   flex-direction: column;
@@ -939,7 +1216,7 @@ onBeforeUnmount(() => { clearTimeout(renderTimer); clearTimeout(noticeTimer); })
 }
 
 .md-empty {
-  max-width: 330px;
+  max-width: 340px;
   margin: 12vh auto 0;
   display: flex;
   flex-direction: column;
@@ -990,7 +1267,7 @@ onBeforeUnmount(() => { clearTimeout(renderTimer); clearTimeout(noticeTimer); })
 
 .md-notice {
   color: color-mix(in srgb, var(--brand) 88%, var(--ink));
-  max-width: 60%;
+  max-width: 56%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1010,206 +1287,16 @@ onBeforeUnmount(() => { clearTimeout(renderTimer); clearTimeout(noticeTimer); })
   opacity: .5;
 }
 
+.md-app.focus .md-panes,
+.md-app.focus .md-panes.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .md-app.focus .md-area {
   max-width: 760px;
   padding: 56px 32px 40vh;
   font-size: 14.5px;
   line-height: 2;
-}
-
-/* ---------- 预览排版 ---------- */
-.md-doc {
-  max-width: 760px;
-  margin: 0 auto;
-  color: var(--ink);
-  font-size: 14px;
-  line-height: 1.85;
-  word-wrap: break-word;
-}
-
-.md-doc :deep(h1),
-.md-doc :deep(h2),
-.md-doc :deep(h3),
-.md-doc :deep(h4),
-.md-doc :deep(h5),
-.md-doc :deep(h6) {
-  margin: 1.5em 0 .6em;
-  line-height: 1.35;
-  font-weight: 650;
-  color: var(--ink);
-  scroll-margin-top: 12px;
-}
-
-.md-doc :deep(h1) { font-size: 1.9em; margin-top: .4em; }
-.md-doc :deep(h2) { font-size: 1.45em; padding-bottom: .28em; border-bottom: 1px solid var(--line); }
-.md-doc :deep(h3) { font-size: 1.2em; }
-.md-doc :deep(h4) { font-size: 1.05em; }
-.md-doc :deep(h5),
-.md-doc :deep(h6) { font-size: .95em; color: var(--muted); }
-
-.md-doc :deep(p) {
-  margin: .72em 0;
-}
-
-.md-doc :deep(a) {
-  color: var(--brand);
-  text-decoration: none;
-  border-bottom: 1px solid color-mix(in srgb, var(--brand) 34%, transparent);
-}
-
-.md-doc :deep(a:hover) {
-  border-bottom-color: var(--brand);
-}
-
-.md-doc :deep(strong) { font-weight: 650; }
-.md-doc :deep(del) { color: var(--muted); }
-
-.md-doc :deep(.md-mark) {
-  padding: 0 2px;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--warm) 46%, transparent);
-  color: inherit;
-}
-
-.md-doc :deep(.md-code) {
-  padding: .16em .4em;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--brand) 9%, transparent);
-  color: color-mix(in srgb, var(--brand) 78%, var(--ink));
-  font-family: 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
-  font-size: .86em;
-}
-
-.md-doc :deep(ul),
-.md-doc :deep(ol) {
-  margin: .6em 0;
-  padding-left: 1.5em;
-}
-
-.md-doc :deep(li) {
-  margin: .22em 0;
-}
-
-.md-doc :deep(li > ul),
-.md-doc :deep(li > ol) {
-  margin: .22em 0;
-}
-
-.md-doc :deep(.md-li-task) {
-  list-style: none;
-  margin-left: -1.15em;
-}
-
-.md-doc :deep(.md-task) {
-  display: inline-flex;
-  align-items: flex-start;
-  gap: 7px;
-}
-
-.md-doc :deep(.md-task input) {
-  margin-top: .42em;
-  accent-color: var(--brand);
-}
-
-.md-doc :deep(blockquote) {
-  margin: .9em 0;
-  padding: .3em 0 .3em 14px;
-  border-left: 3px solid color-mix(in srgb, var(--brand) 40%, transparent);
-  color: var(--muted);
-}
-
-.md-doc :deep(blockquote p) { margin: .3em 0; }
-
-.md-doc :deep(.md-hr) {
-  margin: 1.5em 0;
-  border: 0;
-  border-top: 1px solid var(--line);
-}
-
-.md-doc :deep(.md-fence) {
-  margin: .9em 0;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--canvas) 70%, var(--surface));
-}
-
-.md-doc :deep(.md-fence-bar) {
-  display: flex;
-  align-items: center;
-  padding: 5px 12px;
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 74%, transparent);
-  font-size: 10px;
-  letter-spacing: .06em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.md-doc :deep(.md-pre) {
-  margin: 0;
-  padding: 12px 14px;
-  overflow-x: auto;
-  font-family: 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
-  font-size: 12px;
-  line-height: 1.7;
-  tab-size: 2;
-}
-
-.md-doc :deep(.md-pre code) {
-  font-family: inherit;
-  color: var(--ink);
-}
-
-.md-doc :deep(.tok-kw) { color: #7a5af8; }
-.md-doc :deep(.tok-str) { color: #199a63; }
-.md-doc :deep(.tok-num) { color: #c2691a; }
-.md-doc :deep(.tok-com) { color: var(--muted); font-style: italic; }
-
-html[data-theme=dark] .md-doc :deep(.tok-kw) { color: #a58bff; }
-html[data-theme=dark] .md-doc :deep(.tok-str) { color: #5fd3a0; }
-html[data-theme=dark] .md-doc :deep(.tok-num) { color: #f0a76a; }
-
-.md-doc :deep(.md-table-wrap) {
-  margin: .9em 0;
-  overflow-x: auto;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-}
-
-.md-doc :deep(.md-table) {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12.5px;
-}
-
-.md-doc :deep(.md-table th),
-.md-doc :deep(.md-table td) {
-  padding: 7px 11px;
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 76%, transparent);
-  text-align: left;
-}
-
-.md-doc :deep(.md-table th) {
-  background: color-mix(in srgb, var(--brand) 6%, transparent);
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.md-doc :deep(.md-table tr:last-child td) {
-  border-bottom: 0;
-}
-
-.md-doc :deep(.md-img) {
-  max-width: 100%;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  display: block;
-  margin: .6em 0;
-}
-
-.md-doc :deep(.md-img-missing) {
-  min-height: 34px;
-  background: repeating-linear-gradient(45deg, transparent, transparent 6px, color-mix(in srgb, var(--line) 60%, transparent) 6px, color-mix(in srgb, var(--line) 60%, transparent) 7px);
 }
 
 /* ---------- 窄屏 ---------- */
@@ -1220,8 +1307,7 @@ html[data-theme=dark] .md-doc :deep(.tok-num) { color: #f0a76a; }
 @media (max-width: 900px) {
   .md-panes { grid-template-columns: minmax(0, 1fr); }
   .md-preview-wrap { display: none; }
-  .md-btn {
-    padding: 0 8px;
-  }
+  .md-btn { padding: 0 8px; }
+  .md-format-label { display: none; }
 }
 </style>
