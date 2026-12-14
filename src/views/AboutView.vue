@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { WandSparkles, ShieldCheck } from 'lucide-vue-next';
-import { useI18n } from 'vue-i18n';
-const { t } = useI18n();
+import {ShieldCheck, WandSparkles} from 'lucide-vue-next';
+import {useI18n} from 'vue-i18n';
+
+const {t} = useI18n();
 </script>
 
 <template>
@@ -14,11 +15,16 @@ const { t } = useI18n();
       </div>
     </div>
     <div class="about-card">
-      <div class="about-logo"><WandSparkles :size="31"/></div>
+      <div class="about-logo">
+        <WandSparkles :size="31"/>
+      </div>
       <h2>{{ t('app.name') }}</h2>
       <p>{{ t('about.tagline') }}</p>
-      <span>{{ t('about.version', { version: '0.1.0' }) }}</span>
-      <div class="about-privacy"><ShieldCheck/>{{ t('about.privacy') }}</div>
+      <span>{{ t('about.version', {version: '0.1.0'}) }}</span>
+      <div class="about-privacy">
+        <ShieldCheck/>
+        {{ t('about.privacy') }}
+      </div>
     </div>
   </div>
 </template>

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { useRoute } from 'vue-router';
-import { useI18n } from 'vue-i18n';
-import { Workflow, Wrench, Puzzle } from 'lucide-vue-next';
+import {computed} from 'vue';
+import {useRoute} from 'vue-router';
+import {useI18n} from 'vue-i18n';
+import {Puzzle, Workflow, Wrench} from 'lucide-vue-next';
 
 const route = useRoute();
-const { t } = useI18n();
+const {t} = useI18n();
 /** 三个平台模块共用本页：标题、说明、规划提示都取自当前子项 */
 const groupKey = computed(() => route.name === 'my-tools' ? 'myTools' : String(route.name));
 const section = computed(() => String(route.params.section || ''));

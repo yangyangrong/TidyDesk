@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router';
-import { useI18n } from 'vue-i18n';
-import { Star } from 'lucide-vue-next';
+import {useRouter} from 'vue-router';
+import {useI18n} from 'vue-i18n';
+import {Star} from 'lucide-vue-next';
 
-const { t } = useI18n();
+const {t} = useI18n();
 const router = useRouter();
 </script>
 
@@ -18,7 +18,9 @@ const router = useRouter();
     </div>
     <div class="history-card">
       <div class="history-empty">
-        <div><Star :size="25"/></div>
+        <div>
+          <Star :size="25"/>
+        </div>
         <b>{{ t('favorites.empty') }}</b>
         <p>{{ t('favorites.emptyDesc') }}</p>
         <button class="outline-btn" @click="router.push('/tools')">{{ t('favorites.go') }}</button>

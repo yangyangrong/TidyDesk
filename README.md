@@ -84,24 +84,198 @@ npm run dev
 
 ## Windows 开发
 
-在全新 Windows 10/11 开发机，安装：
+目标：在一台全新的 Windows 10/11 电脑上，从零搭建环境并成功运行 TidyDesk。按下面顺序执行即可。
 
-1. Git for Windows：用于克隆仓库。
-2. Node.js LTS（推荐使用官网当前 LTS）：提供 `node` 和 `npm`。
-3. Visual Studio Build Tools 2022，并勾选 **Desktop development with C++** 工作负载。
-4. WebView2 Runtime：Windows 10 1803+ 与 Windows 11 通常已内置；缺少时安装 Evergreen Runtime。
-5. Rust：安装 rustup，然后打开 PowerShell 执行 `rustup default stable-msvc`。
+### 开始之前：先弄清楚三件事
 
-安装完成后重开 PowerShell：
+1. **运行的不是普通网页。** `npm run dev` 会同时启动 Vite 开发服务和 Rust 后端，并弹出一个原生桌面窗口。窗口不出现 = 项目没跑起来，浏览器里看到页面也不算成功。
+2. **必须装 Rust。** 后端是 Rust 写的，Tauri 会在本机编译它。只装 Node.js 是不够的。
+3. **当前不需要 Python。** `python-runtime/`、`builtin-tools/`、`extensions/` 是预留目录，目前只有说明文档，运行项目不需要 Python 环境。
+
+两种启动方式：
+
+| 方式 | 命令 | 适合 |
+|---|---|---|
+| 命令行（推荐） | `npm run dev` | 出错信息完整，便于排查 |
+| 双击批处理 | `启动TidyDesk.bat` | 日常使用，自动补装 npm 依赖 |
+
+下文先讲命令行方式，再讲双击方式。
+
+### 环境要求一览
+
+| 依赖 | 作用 | 建议版本 | 验证命令 |
+|---|---|---|---|
+| Git | 获取源码、看更新 | 任意新版 | `git --version` |
+| Node.js | 前端依赖与开发命令 | **20 LTS 或 22 LTS**（至少 18） | `node -v`、`npm -v` |
+| Visual Studio Build Tools 2022（或装了 C++ 工作负载的完整 Visual Studio） | 提供 Rust 的 MSVC 链接器和 Windows SDK | 2022 / 2026 均可 | 见步骤 3 |
+| WebView2 Runtime | 桌面窗口的网页内核 | Evergreen（最新） | 见步骤 4 |
+| Rust | 编译 Tauri 后端 | `stable-x86_64-pc-windows-msvc` | `rustc -V`、`rustup show` |
+
+> Windows 10 需 1803 或更高版本；Windows 11 均可。全程需要联网下载依赖，首次编译耗时较长。安装 Build Tools / Visual Studio 需要管理员权限。
+
+### 步骤 1：安装 Git
+
+1. 打开 <https://git-scm.com/download/win>，下载 Windows 版安装包。
+2. 双击安装，选项保持默认，一路「Next」即可。
+3. 打开新的 PowerShell，验证：
+
+```powershell
+git --version
+```
+
+输出类似 `git version 2.xx.x` 即成功。
+
+### 步骤 2：安装 Node.js
+
+1. 打开 <https://nodejs.org/>，下载 **LTS** 版本的 Windows 安装包（.msi）。
+2. 双击安装，选项保持默认；安装程序会自动把 `node`、`npm` 加入 PATH。
+3. **重开 PowerShell**（重要，否则 PATH 不生效），验证：
+
+```powershell
+node -v
+npm -v
+```
+
+看到类似 `v22.x.x` 和 `10.x.x` 即成功。
+
+注意：
+
+- **必须是 18 及以上，建议 20 或 22。** 如果输出是 `v14.x.x`、`v16.x.x`，说明装的是旧版，请卸载旧版或调整 PATH 顺序。用 `where node` 可以看到当前到底用了哪个 Node，排在第一位的才是生效的那个。
+- 国内下载依赖慢的话，可以选配 npm 镜像（非必须）：
+
+```powershell
+npm config set registry https://registry.npmmirror.com
+```
+
+### 步骤 3：安装 Visual Studio Build Tools 2022
+
+这一步**不是让你写 C++**，而是给 Rust 提供 Windows 上的链接器（`link.exe`）和 Windows SDK 头文件/库。Tauri 后端用 Rust 的 MSVC 工具链编译，缺了这些组件 `cargo build` 会直接报 `linker 'link.exe' not found`。只在编译时用到，装好后平时不用打开它。**开发阶段必装，不能跳过。**
+
+1. 打开微软官方直链 <https://aka.ms/vs/17/release/vs_BuildTools.exe>（会跳转到微软下载站，下载一个几 MB 的安装引导程序 `vs_BuildTools.exe`）。
+   - 若打不开，可到 <https://visualstudio.microsoft.com/downloads/> → 「Tools for Visual Studio / 全部下载」里找 Build Tools；该页面当前主推 2026 版，同样可用。
+2. 双击运行下载的安装程序（需要管理员权限）。
+3. 在「工作负载」页面勾选 **使用 C++ 的桌面开发（Desktop development with C++）**。右侧「安装详细信息」里确认包含：
+   - MSVC C++ x64/x86 生成工具
+   - Windows 11 SDK（10.0.22000.0 或更高）或 Windows 10 SDK
+4. 点击「安装」，下载量较大（数 GB），耐心等待。安装结束后**重启电脑**。
+
+> 如果电脑上已装完整的 Visual Studio 2022 / 2026，就不用再装生成工具：打开 Visual Studio Installer 点「修改」，只勾 **使用 C++ 的桌面开发** 工作负载即可。其他工作负载（ASP.NET 和 Web 开发、Node.js 开发、Python 开发等）与本项目无关，可以不勾，省下数 GB 下载量。勾上后右侧「安装详细信息」里确认 **MSVC C++ x64/x86 生成工具** 和 **Windows 11/10 SDK** 是勾上的，其余保持默认；不用切到「单个组件」标签手动逐个找。VS 2026 提供的是 MSVC 14.50/14.52 工具集，不是 14.3x，同样可用于编译本项目。
+
+### 步骤 4：安装 WebView2 Runtime
+
+Tauri 桌面窗口依赖微软 Edge 的 WebView2 内核。
+
+1. Windows 11 和较新的 Windows 10 大多已内置。先到「设置 → 应用 → 安装的应用」搜索 `WebView2`，若能看到 **Microsoft Edge WebView2 Runtime** 就可跳过本步。
+2. 没有则打开 <https://developer.microsoft.com/microsoft-edge/webview2/>，下载 **Evergreen Runtime** 的 x64 版本并安装（体积小，联网安装）。
+
+### 步骤 5：安装 Rust（MSVC 工具链）
+
+1. 打开 <https://rustup.rs/>，下载 `rustup-init.exe`。
+2. 双击运行。如果它提示未找到 Visual Studio 构建工具，说明步骤 3 没装好，先回去装。
+3. 出现选项时直接回车选择默认安装（default）。默认工具链就是 Windows MSVC 版本。
+4. 重开 PowerShell，验证：
+
+```powershell
+rustc -V
+cargo -V
+rustup show
+```
+
+`rustup show` 的输出里，默认工具链应是 `stable-x86_64-pc-windows-msvc (default)`。
+
+> 如果之前装过 GNU 版（显示 `stable-x86_64-pc-windows-gnu`），执行以下命令切到 MSVC：
+>
+> ```powershell
+> rustup toolchain install stable-msvc
+> rustup default stable-msvc
+> ```
+
+### 步骤 6：获取源码
+
+在准备放项目的目录打开 PowerShell，执行：
 
 ```powershell
 git clone https://github.com/yangyangrong/TidyDesk.git
 cd TidyDesk
+```
+
+如果已经克隆过，直接进入项目目录即可。**不要把 Mac 上的 `node_modules` 或 `src-tauri/target` 拷到 Windows**，它们是各平台本地生成的产物；跨机器只需要源码和锁文件。
+
+### 步骤 7：安装前端依赖
+
+在项目根目录（`README.md` 所在目录）执行：
+
+```powershell
 npm ci
+```
+
+`npm ci` 会根据 `package-lock.json` 精确还原依赖，比 `npm install` 更适合第一次搭建。看到 `added xxx packages` 之类的输出即完成，目录下会生成 `node_modules/`。
+
+> 如果报 `npm ci can only install packages when your package.json and package-lock.json are in sync`，说明两个文件不同步。临时用 `npm install` 装好即可；如果你在参与开发，记得把更新后的 `package-lock.json` 一并提交。
+
+### 步骤 8：启动桌面开发窗口
+
+```powershell
 npm run dev
 ```
 
-仓库地址：`https://github.com/yangyangrong/TidyDesk.git`。不要把 `node_modules`、`src-tauri/target` 从 Mac 拷到 Windows；它们是本机生成物。跨机器只需仓库源代码和锁文件，各系统重新安装依赖。不要把 `node_modules`、`src-tauri/target` 从 Mac 拷到 Windows；它们是本机生成物。跨机器只需仓库源代码和锁文件，各系统重新安装依赖。
+这一条命令内部按顺序做了这些事：
+
+1. `predev` 钩子执行 `scripts/ensure-icon.mjs`：检查 `src-tauri/icons/source.png` 是否变化，变化才重新生成图标（避免无谓的 Rust 重编译）。
+2. 执行 `beforeDevCommand`（即 `npm run dev:web`），在 `127.0.0.1:1420` 启动 Vite。
+3. Tauri CLI 编译 Rust 后端，然后打开标题为 **TidyDesk 轻办公工具箱** 的桌面窗口。
+
+终端里会先出现 Vite 的 `Local: http://127.0.0.1:1420/`，随后出现 Rust 编译输出。**首次启动要下载并编译所有 Rust 依赖，通常需要几分钟到十几分钟**，属于正常现象；之后启动会快很多。
+
+看到桌面窗口、能正常点击左侧工具分类，就算运行成功。
+
+停止方式：关闭桌面窗口，或在终端按 `Ctrl + C`。
+
+### 步骤 9：改用双击启动（可选）
+
+日常使用可以直接双击项目根目录的 `启动TidyDesk.bat`。它会：
+
+1. 检查 `cargo` 是否可用，不可用则提示安装 Rust 和 Build Tools 后退出；
+2. 若发现没有 `node_modules`，自动执行一次 `npm install`；
+3. 执行 `npm run dev` 启动窗口。
+
+注意：批处理里用的是 `npm install` 而非 `npm ci`，首次搭建仍建议按步骤 7 先手动执行一次 `npm ci`。另外双击运行时终端窗口会保持打开，若启动失败请把窗口里的报错截图留存。
+
+### 步骤 10：只调试前端界面（可选）
+
+如果只想改 UI 样式、不关心 Rust 功能，可以：
+
+```powershell
+npm run dev:web
+```
+
+然后浏览器打开 <http://127.0.0.1:1420/>。但这种方式**没有 Tauri 后端**，所有需要调用本地文件、任务中心的按钮都会失效，仅适合看布局和样式。
+
+### 本地自检
+
+```powershell
+npm run build                          # 前端类型检查 + 生产构建，产物在 dist/
+cargo test --manifest-path src-tauri/Cargo.toml   # Rust 注册中心/分派表约束测试
+```
+
+两条都通过，说明代码状态健康。打包安装包的步骤见下方「构建安装包」。
+
+### 常见问题速查
+
+| 现象 | 原因与处理 |
+|---|---|
+| `node -v` 显示旧版本（v14/v16） | 系统里有多个 Node。用 `where node` 查看顺序，卸载旧版或把新版 Node 的安装目录移到 PATH 前面，然后重开终端 |
+| PowerShell 提示 `npm.ps1 无法加载，因为禁止运行脚本` | 执行 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`，然后重开终端 |
+| `error: linker 'link.exe' not found` 或找不到 Windows SDK | 步骤 3 未完成。安装 Build Tools 2022，或在已有 Visual Studio 里勾选「使用 C++ 的桌面开发」，装完重启 |
+| `rustup show` 显示 `windows-gnu` 工具链 | 按步骤 5 执行 `rustup toolchain install stable-msvc` 和 `rustup default stable-msvc` |
+| `Port 1420 is already in use` | Vite 配置了 `strictPort`。关闭占用 1420 端口的程序，或先结束上一次未退出的开发进程 |
+| `npm ci` 报 lock 文件不同步 | 临时改用 `npm install`；参与开发时把更新后的 `package-lock.json` 提交 |
+| 首次 `npm run dev` 编译很久、卡在下载 crate | 正常。首次要下载并编译全部 Rust 依赖，保持联网等待，不要中途强关 |
+| 窗口启动后白屏 | 确认终端里 Vite 地址 `127.0.0.1:1420` 可访问；检查是否有 Tauri 相关报错；重启终端重试 |
+| 证件照/抠图功能不可用 | 检查 `src-tauri/libs/onnxruntime.dll` 与 `src-tauri/models/modnet.onnx` 是否存在（均在仓库中）；也可设置环境变量 `ORT_DYLIB_PATH` 指向 dll 的完整路径 |
+| 提示缺少 WebView2 | 按步骤 4 安装 Evergreen Runtime |
+| 打 MSI 报 `failed to run light.exe` | 启用 Windows 可选功能「VBSCRIPT」（设置 → 应用 → 可选功能 → 更多 Windows 功能），重启后再试 |
+| 从 Mac 拷贝代码后编译异常 | 删除本机 `node_modules/` 和 `src-tauri/target/`，在 Windows 上重新执行 `npm ci` 和 `npm run dev` |
 
 ## 构建安装包
 
