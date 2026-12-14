@@ -96,6 +96,7 @@ export default {
     'excel-merge': { name: 'Merge Excel', description: 'Merge multiple workbooks or sheets' },
     'csv-clean': { name: 'Clean sheet data', description: 'Remove empty rows, duplicates and fix formats' },
     'text-dedupe': { name: 'Dedupe text', description: 'Remove duplicate lines and tidy the text' },
+    'text-json': { name: 'JSON tools', description: 'Format, minify and validate JSON, then save it' },
     'text-replace': { name: 'Find and replace', description: 'Batch find and replace text' }
   },
 

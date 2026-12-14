@@ -556,6 +556,45 @@ export interface DedupePreview {
     truncated: boolean;
 }
 
+/* ============================ JSON 工具 ============================ */
+
+/** JSON 格式化选项：粘贴预览、保存、任务提交共用同一份配置。 */
+export interface JsonSettings {
+    mode: 'pretty' | 'minify';
+    /** 缩进空格数（仅美化生效）。 */
+    indent: number;
+    /** 用制表符缩进（优先于 indent）。 */
+    tabs: boolean;
+    trailingNewline: boolean;
+}
+
+/** 校验失败的位置与原因。 */
+export interface JsonErrorInfo {
+    message: string;
+    line: number;
+    column: number;
+    detail: string;
+}
+
+export interface JsonStats {
+    inputBytes: number;
+    outputBytes: number;
+    lines: number;
+    keys: number;
+    depth: number;
+    topType: string;
+}
+
+/** 只读预览结果：不写文件、不进任务中心。 */
+export interface JsonPreview {
+    valid: boolean;
+    error: JsonErrorInfo | null;
+    output: string;
+    truncated: boolean;
+    mode: string;
+    stats: JsonStats;
+}
+
 /* ============================ 图片加水印 ============================ */
 
 /** 水印位置：九宫格或平铺。 */

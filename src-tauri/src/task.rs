@@ -12,6 +12,7 @@ use crate::{
     registry,
     storage::{TaskDetail, TaskStore},
     text_dedupe,
+    text_json,
     watermark,
     watermark_remove,
 };
@@ -129,7 +130,7 @@ async fn run_task(app: AppHandle, store: TaskStore, task: Task, req: TaskRequest
 pub(crate) const SUPPORTED_RUNNERS: &[&str] = &[
     "rename", "organize", "image_compress", "duplicates",
     "image_convert", "image_watermark", "image_watermark_remove", "portrait_bg", "pdf_merge",
-    "text_dedupe",
+    "text_dedupe", "text_json",
 ];
 
 async fn execute_runner(app: &AppHandle, task_id: &str, req: &TaskRequest, runner: &str, cancel: Arc<AtomicBool>) -> Result<RunOutcome, String> {
@@ -144,6 +145,7 @@ async fn execute_runner(app: &AppHandle, task_id: &str, req: &TaskRequest, runne
         "portrait_bg" => execute_portrait(app.clone(), task_id.to_string(), req.clone()).await,
         "pdf_merge" => execute_pdf_merge(app.clone(), task_id.to_string(), req.clone()).await,
         "text_dedupe" => execute_text_dedupe(app.clone(), task_id.to_string(), req.clone()).await,
+        "text_json" => execute_text_json(app.clone(), task_id.to_string(), req.clone()).await,
         _ => Err(format!("未找到任务执行器：{runner}（已实现：{}）", SUPPORTED_RUNNERS.join("、"))),
     }
 }
@@ -447,6 +449,71 @@ async fn execute_text_dedupe(app: AppHandle, task_id: String, req: TaskRequest) 
             "originalLines": original_lines,
             "resultLines": result_lines,
             "removedLines": original_lines.saturating_sub(result_lines),
+        })),
+    })
+}
+
+async fn execute_text_json(app: AppHandle, task_id: String, req: TaskRequest) -> Result<RunOutcome, String> {
+    let opts = text_json::options_from(&req.options)?;
+    let output = PathBuf::from(&req.output_dir);
+    emit_progress(&app, &task_id, 0, req.inputs.len(), "", 0, 0);
+
+    let task_id_job = task_id.clone();
+    let app_job = app.clone();
+    let inputs = req.inputs.clone();
+    let run = tauri::async_runtime::spawn_blocking(move || {
+        let mut succeeded = 0usize;
+        let mut failed = 0usize;
+        let mut outputs = Vec::new();
+        let mut errors = Vec::new();
+        let mut failures = Vec::new();
+        let mut input_bytes = 0usize;
+        let mut output_bytes = 0usize;
+        let mut keys = 0usize;
+
+        for (index, input) in inputs.iter().enumerate() {
+            let source = PathBuf::from(input);
+            let name = Path::new(input).file_name().unwrap_or_default().to_string_lossy().to_string();
+            let out_name = text_json::output_name_for(&source, &opts.mode);
+            let outcome = fs::read(&source)
+                .map_err(|e| (ErrorCode::SourceNotFound, format!("读取文件失败：{e}")))
+                .and_then(|data| {
+                    text_json::convert_to_file(&data, &opts, &output, &out_name).map_err(|e| match e {
+                        text_json::ConvertError::Invalid(info) => (
+                            ErrorCode::InvalidInput,
+                            format!("第 {} 行第 {} 列：{}", info.line, info.column, info.message),
+                        ),
+                        text_json::ConvertError::Io(message) => (ErrorCode::OutputUnwritable, message),
+                    })
+                });
+            match outcome {
+                Ok((stats, path)) => {
+                    succeeded += 1;
+                    input_bytes += stats.input_bytes;
+                    output_bytes += stats.output_bytes;
+                    keys += stats.keys;
+                    outputs.push(path.to_string_lossy().to_string());
+                }
+                Err((code, message)) => {
+                    failed += 1;
+                    errors.push(AppError { code, message: message.clone(), file: Some(name.clone()), detail: None });
+                    failures.push((input.clone(), Some(code), message));
+                }
+            }
+            emit_progress(&app_job, &task_id_job, index + 1, inputs.len(), &name, succeeded, failed);
+        }
+        (succeeded, failed, outputs, errors, failures, input_bytes, output_bytes, keys)
+    }).await.map_err(|e| e.to_string())?;
+
+    let (succeeded, failed, outputs, errors, failures, input_bytes, output_bytes, keys) = run;
+    let items = items_from(&req.inputs, &task_id, &failures);
+    Ok(RunOutcome {
+        total: req.inputs.len(), succeeded, failed, skipped: 0,
+        output_dir: req.output_dir.clone(), outputs, errors, items,
+        metrics: Some(json!({
+            "inputBytes": input_bytes,
+            "outputBytes": output_bytes,
+            "keys": keys,
         })),
     })
 }
