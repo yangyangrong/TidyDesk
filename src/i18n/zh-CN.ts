@@ -97,6 +97,7 @@ export default {
     'csv-clean': { name: '表格数据清洗', description: '清理空行、重复项与格式' },
     'text-dedupe': { name: '文本去重', description: '快速去除重复行并整理文本' },
     'text-json': { name: 'JSON 工具', description: '美化、压缩并校验 JSON，支持保存文件' },
+    'text-compare': { name: '文本比较', description: '左右对照，找出两份文本的差异' },
     'text-replace': { name: '批量查找替换', description: '在文本中批量查找和替换' }
   },
 

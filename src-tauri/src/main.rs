@@ -12,6 +12,7 @@ mod pdf_merge;
 mod watermark;
 mod watermark_remove;
 mod portrait_bg;
+mod text_compare;
 mod text_dedupe;
 mod text_json;
 use tauri::{Emitter, Manager};
@@ -51,7 +52,8 @@ pub fn run(){
    duplicates::scan_duplicates,duplicates::restore_files,duplicates::export_duplicates_csv,
    pdf_merge::probe_pdfs,pdf_merge::open_path,
    text_dedupe::preview_dedupe_text,text_dedupe::preview_dedupe_file,
-   text_json::preview_json_text,text_json::preview_json_file,text_json::export_json_text
+   text_json::preview_json_text,text_json::preview_json_file,text_json::export_json_text,
+   text_compare::compare_texts,text_compare::compare_files,text_compare::export_compare_report
   ]);
  #[cfg(desktop)]
  let builder=builder.menu(|app| build_app_menu(app)).on_menu_event(|app,event|{

@@ -43,6 +43,7 @@ export default createRouter({
             {path: 'tool/pdf-merge', name: 'tool-pdf-merge', component: () => import('../views/PdfMergeView.vue')},
             {path: 'tool/text-dedupe', name: 'tool-text-dedupe', component: () => import('../views/TextDedupeView.vue')},
             {path: 'tool/text-json', name: 'tool-text-json', component: () => import('../views/TextJsonView.vue')},
+            {path: 'tool/text-compare', name: 'tool-text-compare', component: () => import('../views/TextCompareView.vue')},
             {
                 path: 'tool/image-compress',
                 name: 'tool-image-compress',

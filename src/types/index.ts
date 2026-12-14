@@ -750,3 +750,47 @@ export interface PortraitResult {
     errors: PortraitErrorItem[];
     outputs: string[];
 }
+
+/* ============================ 文本比较 ============================ */
+
+export interface CompareSettings {
+    /** 忽略大小写。 */
+    ignoreCase: boolean;
+    /** none 按原样 / trailing 忽略行尾空白 / all 忽略全部空白。 */
+    whitespace: 'none' | 'trailing' | 'all';
+    /** 相同行上下文行数。 */
+    context: number;
+    /** 行内词级高亮。 */
+    wordDiff: boolean;
+}
+
+export interface CompareRow {
+    kind: 'equal' | 'del' | 'add' | 'mod' | 'gap';
+    leftNo: number | null;
+    rightNo: number | null;
+    left: string;
+    right: string;
+    /** 行内变化的 UTF-16 区间 */
+    leftSpans: [number, number][];
+    rightSpans: [number, number][];
+    gap: number;
+    hunk: number;
+}
+
+export interface ComparePreview {
+    leftName: string;
+    rightName: string;
+    identical: boolean;
+    added: number;
+    removed: number;
+    modified: number;
+    equal: number;
+    hunks: number;
+    totalLeft: number;
+    totalRight: number;
+    leftBytes: number;
+    rightBytes: number;
+    rows: CompareRow[];
+    truncated: boolean;
+    maxRows: number;
+}

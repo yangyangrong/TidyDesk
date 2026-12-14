@@ -11,6 +11,7 @@ use crate::{
     portrait_bg,
     registry,
     storage::{TaskDetail, TaskStore},
+    text_compare,
     text_dedupe,
     text_json,
     watermark,
@@ -130,7 +131,7 @@ async fn run_task(app: AppHandle, store: TaskStore, task: Task, req: TaskRequest
 pub(crate) const SUPPORTED_RUNNERS: &[&str] = &[
     "rename", "organize", "image_compress", "duplicates",
     "image_convert", "image_watermark", "image_watermark_remove", "portrait_bg", "pdf_merge",
-    "text_dedupe", "text_json",
+    "text_dedupe", "text_json", "text_compare",
 ];
 
 async fn execute_runner(app: &AppHandle, task_id: &str, req: &TaskRequest, runner: &str, cancel: Arc<AtomicBool>) -> Result<RunOutcome, String> {
@@ -146,6 +147,7 @@ async fn execute_runner(app: &AppHandle, task_id: &str, req: &TaskRequest, runne
         "pdf_merge" => execute_pdf_merge(app.clone(), task_id.to_string(), req.clone()).await,
         "text_dedupe" => execute_text_dedupe(app.clone(), task_id.to_string(), req.clone()).await,
         "text_json" => execute_text_json(app.clone(), task_id.to_string(), req.clone()).await,
+        "text_compare" => execute_text_compare(app.clone(), task_id.to_string(), req.clone()).await,
         _ => Err(format!("未找到任务执行器：{runner}（已实现：{}）", SUPPORTED_RUNNERS.join("、"))),
     }
 }
@@ -514,6 +516,61 @@ async fn execute_text_json(app: AppHandle, task_id: String, req: TaskRequest) ->
             "inputBytes": input_bytes,
             "outputBytes": output_bytes,
             "keys": keys,
+        })),
+    })
+}
+
+/// 文本比较的报告生成：一次任务 = 两个输入（左/右）→ 一份对照报告。
+async fn execute_text_compare(app: AppHandle, task_id: String, req: TaskRequest) -> Result<RunOutcome, String> {
+    if req.inputs.len() != 2 {
+        return Err("文本比较需要正好两个文件（左侧、右侧各一个）".into());
+    }
+    let opts = text_compare::options_from(&req.options)?;
+    let output = PathBuf::from(&req.output_dir);
+    fs::create_dir_all(&output).map_err(|e| format!("无法创建输出目录：{e}"))?;
+
+    let left_path = PathBuf::from(&req.inputs[0]);
+    let right_path = PathBuf::from(&req.inputs[1]);
+    let name_of = |path: &Path| path.file_name().unwrap_or_default().to_string_lossy().to_string();
+    let stem_of = |path: &Path| path.file_stem().unwrap_or_default().to_string_lossy().to_string();
+    let (left_name, right_name) = (name_of(&left_path), name_of(&right_path));
+    let dest = text_compare::report_dest(&output, &stem_of(&left_path), &stem_of(&right_path));
+
+    emit_progress(&app, &task_id, 0, 2, "", 0, 0);
+    let app_job = app.clone();
+    let task_id_job = task_id.clone();
+    let read = move |path: &Path| -> Result<String, String> {
+        let bytes = fs::read(path).map_err(|e| format!("读取 {} 失败：{e}", path.display()))?;
+        Ok(String::from_utf8_lossy(&bytes).to_string())
+    };
+    let left_text = read(&left_path)?;
+    let right_text = read(&right_path)?;
+    let headers = (left_name.clone(), right_name.clone());
+
+    let run = tauri::async_runtime::spawn_blocking(move || {
+        text_compare::write_report(&left_text, &right_text, &headers.0, &headers.1, &opts, &dest)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| format!("生成对比报告失败：{e}"))?;
+
+    emit_progress(&app_job, &task_id_job, 2, 2, &right_name, 1, 0);
+    let (report, stats) = run;
+    Ok(RunOutcome {
+        total: 2,
+        succeeded: 2,
+        failed: 0,
+        skipped: 0,
+        output_dir: req.output_dir.clone(),
+        outputs: vec![report.to_string_lossy().to_string()],
+        errors: Vec::new(),
+        items: items_from(&req.inputs, &task_id, &[]),
+        metrics: Some(json!({
+            "hunks": stats.hunks,
+            "added": stats.added,
+            "removed": stats.removed,
+            "modified": stats.modified,
+            "equal": stats.equal,
         })),
     })
 }

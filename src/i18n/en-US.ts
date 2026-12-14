@@ -97,6 +97,7 @@ export default {
     'csv-clean': { name: 'Clean sheet data', description: 'Remove empty rows, duplicates and fix formats' },
     'text-dedupe': { name: 'Dedupe text', description: 'Remove duplicate lines and tidy the text' },
     'text-json': { name: 'JSON tools', description: 'Format, minify and validate JSON, then save it' },
+    'text-compare': { name: 'Compare text', description: 'Compare two texts side by side and spot the differences' },
     'text-replace': { name: 'Find and replace', description: 'Batch find and replace text' }
   },
 

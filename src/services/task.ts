@@ -12,7 +12,7 @@ import type {Task, TaskItem, TaskRequest, TaskStatus} from '../types';
 export type ManagedToolId =
     | 'rename' | 'organize' | 'duplicates'
     | 'image-compress' | 'image-convert' | 'image-watermark' | 'image-watermark-remove' | 'image-portrait-bg'
-    | 'pdf-merge' | 'text-dedupe' | 'text-json';
+    | 'pdf-merge' | 'text-dedupe' | 'text-json' | 'text-compare';
 
 export interface ManagedTaskResult {
     taskId: string;

@@ -8,11 +8,17 @@
 |---|---|---|---|
 | `text-dedupe` | 文本去重 | ✅ 已实现并接入任务中心 | `src-tauri/src/text_dedupe.rs` |
 | `text-json` | JSON 工具（美化/压缩/校验） | ✅ 已实现并接入任务中心 | `src-tauri/src/text_json.rs` |
+| `text-compare` | 文本比较（左右对照） | ✅ 已实现并接入任务中心 | `src-tauri/src/text_compare.rs` |
 | `text-replace` | 批量文本替换 | 🕐 仅注册占位，未实现 | 无 |
 
 > `text-dedupe` 已启用（`task_runner: text_dedupe`），工作台入口 `/tool/text-dedupe`。
 > **生成文件只接受选中的文本文件**，经 `submit_task` 执行；粘贴文本走只读预览命令
 > `preview_dedupe_text`，只算统计与预览行，不写任何文件。
+>
+> `text-compare` 已启用（`task_runner: text_compare`），工作台入口 `/tool/text-compare`。
+> 行级先裁公共前后缀再做 LCS，行内只对成对修改行做 token 级比较（CJK 逐字）；区间一律 UTF-16。
+> 粘贴模式走只读命令 `compare_texts`（不写文件），生成报告走 `export_compare_report` 导出例外；
+> 文件模式用 `compare_files` 预览，报告经 `submit_task` 落到输出目录（一次任务 = 左右两个输入 → 一份报告）。
 >
 > `text-json` 已启用（`task_runner: text_json`），工作台入口 `/tool/text-json`。
 > 粘贴/编辑的 JSON 走只读命令 `preview_json_text`；**保存**是用户明确选择路径的单文件导出
