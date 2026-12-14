@@ -147,8 +147,14 @@ function go(path: string) {
   if (route.path !== path) router.push(path);
 }
 
-/** 整行都可点击：收起态点一次 = 展开并进入该模块默认页；已展开再点 = 收起 */
+/** 整行都可点击：收起态点一次 = 先展开侧栏并进入该模块默认页；展开态已展开再点 = 收起 */
 function enterGroup(g: { key: string; path: string }) {
+  if (collapsed.value) {
+    collapsed.value = false;
+    store.expanded = g.key;
+    go(g.path);
+    return
+  }
   if (store.expanded === g.key) {
     store.expanded = '';
     return
@@ -262,13 +268,14 @@ function changeTheme() {
         <Search :size="16"/>
         <span>{{ t('nav.searchTools') }}</span><kbd>⌘ K</kbd></button>
       <div class="nav-scroll">
-        <button class="nav-item" :class="{active:route.path==='/'}" @click="go('/')">
+        <button class="nav-item" :class="{active:route.path==='/'}" :title="collapsed ? t('nav.home') : undefined"
+                @click="go('/')">
           <Home :size="17"/>
           {{ t('nav.home') }}
         </button>
         <section v-for="g in navTree" :key="g.key" class="nav-group">
           <button class="nav-item group" :class="{expanded:store.expanded===g.key, active:activeGroupKey===g.key}"
-                  @click="enterGroup(g)">
+                  :title="collapsed ? g.label : undefined" @click="enterGroup(g)">
             <component :is="iconMap[g.icon]||Sparkles" :size="17"/>
             <span class="nav-label">{{ g.label }}</span>
             <span v-if="g.key==='tasks' && runningCount" class="nav-count">{{ runningCount }}</span>

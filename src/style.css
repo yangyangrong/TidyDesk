@@ -2895,7 +2895,7 @@ html[data-theme=dark] .done-banner {
     height: 32px
 }
 
-.window.collapsed .brand > div:not(.brand-mark), .window.collapsed .search-trigger span, .window.collapsed .search-trigger kbd, .window.collapsed .nav-item:not(.active), .window.collapsed .nav-caption, .window.collapsed .nav-group, .window.collapsed .sidebar-bottom .local-note, .window.collapsed .sidebar-bottom .nav-item, .window.collapsed .user-row > div:nth-child(2), .window.collapsed .user-row .more {
+.window.collapsed .brand > div:not(.brand-mark), .window.collapsed .search-trigger span, .window.collapsed .search-trigger kbd, .window.collapsed .nav-caption, .window.collapsed .sidebar-bottom .local-note, .window.collapsed .sidebar-bottom .nav-item, .window.collapsed .user-row > div:nth-child(2), .window.collapsed .user-row .more {
     display: none
 }
 
@@ -2904,10 +2904,24 @@ html[data-theme=dark] .done-banner {
     padding: 0
 }
 
-.window.collapsed .nav-item.active {
+/* 收起态保留一级导航图标：首页 + 各模块以纯图标展示，文字/箭头/二级收起 */
+.window.collapsed .nav-item {
     font-size: 0;
     justify-content: center;
-    padding: 0
+    padding: 0;
+    gap: 0  /* 首页的文字节点(font-size:0)仍占 flex 位，gap 会把它和图标撑开导致图标偏左 5px */
+}
+
+.window.collapsed .nav-item .nav-label,
+.window.collapsed .nav-item .nav-count,
+.window.collapsed .subnav {
+    display: none
+}
+
+/* 箭头在后面的 .nav-item.group .arrow 里被设为 grid，这里用更高优先级压住，
+   否则它占 20px 宽度把图标挤偏，收起态图标就无法竖排对齐 */
+.window.collapsed .nav-item.group .arrow {
+    display: none
 }
 
 .window.collapsed .sidebar-bottom .user-row {
