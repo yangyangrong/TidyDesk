@@ -10,6 +10,7 @@ mod organize;
 mod duplicates;
 mod pdf_merge;
 mod watermark;
+mod watermark_remove;
 mod portrait_bg;
 use tauri::{Emitter, Manager};
 
@@ -42,6 +43,7 @@ pub fn run(){
    image_compress::probe_images,image_compress::estimate_compress,
    image_convert::estimate_convert,
    watermark::estimate_watermark,
+   watermark_remove::estimate_remove_watermark,
    portrait_bg::estimate_portrait,
    organize::scan_organize,organize::preview_organize,
    duplicates::scan_duplicates,duplicates::restore_files,duplicates::export_duplicates_csv,

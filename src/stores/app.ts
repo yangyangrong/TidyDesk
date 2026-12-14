@@ -28,6 +28,7 @@ const iconByTool: Record<string, string> = {
     'image-compress': 'image',
     'image-convert': 'images',
     'image-watermark': 'stamp',
+    'image-watermark-remove': 'eraser',
     'image-portrait-bg': 'user',
     'pdf-merge': 'file',
     'pdf-split': 'files',

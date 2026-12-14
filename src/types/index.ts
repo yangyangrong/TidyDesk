@@ -27,7 +27,7 @@ export interface RenameRule {
 /** 工具目录中每个工具的稳定 ID（对应文档「菜单清单和执行器」）。 */
 export type ToolId =
     | 'home' | 'rename' | 'organize' | 'duplicates'
-    | 'image-compress' | 'image-convert' | 'image-watermark' | 'image-portrait-bg'
+    | 'image-compress' | 'image-convert' | 'image-watermark' | 'image-watermark-remove' | 'image-portrait-bg'
     | 'pdf-merge' | 'pdf-split'
     | 'excel-merge' | 'csv-clean'
     | 'text-dedupe' | 'text-replace'
@@ -584,6 +584,59 @@ export interface WatermarkResult {
     failed: number;
     skipped: number;
     errors: WatermarkErrorItem[];
+    outputs: string[];
+}
+
+/* ============================ 图片去水印 ============================ */
+
+/** 选区坐标统一用 0..1 归一化值，同一选区可按比例套用到整批图片。 */
+export interface RemoveMaskRect {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+}
+
+export interface RemoveMaskPoint {
+    x: number;
+    y: number;
+}
+
+export interface RemoveMaskStroke {
+    points: RemoveMaskPoint[];
+    /** 相对图片短边的半径，0.01 = 短边 1%。 */
+    radius: number;
+}
+
+export interface RemoveMask {
+    rects: RemoveMaskRect[];
+    strokes: RemoveMaskStroke[];
+}
+
+export interface RemoveEstimate {
+    bytes: number;
+    width: number;
+    height: number;
+    /** 修复后的样例预览（data URL）。 */
+    preview: string;
+    /** 被选中的像素占比 0..1。 */
+    maskRatio: number;
+}
+
+export interface RemoveErrorItem {
+    file: string;
+    code: string;
+    message: string;
+}
+
+export interface RemoveResult {
+    taskId: string;
+    outputDir: string;
+    total: number;
+    succeeded: number;
+    failed: number;
+    skipped: number;
+    errors: RemoveErrorItem[];
     outputs: string[];
 }
 

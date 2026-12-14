@@ -89,6 +89,7 @@ export default {
     'image-compress': { name: 'Compress images', description: 'Batch compress images and control quality' },
     'image-convert': { name: 'Convert images', description: 'Convert between common image formats' },
     'image-watermark': { name: 'Add watermark', description: 'Batch add text watermarks with style control' },
+    'image-watermark-remove': { name: 'Remove watermark', description: 'Select the area and repair the background locally' },
     'image-portrait-bg': { name: 'ID photo background', description: 'Switch ID photo background to white, blue or red' },
     'pdf-merge': { name: 'Merge PDF', description: 'Combine multiple PDFs into one file' },
     'pdf-split': { name: 'Split PDF', description: 'Split a PDF by page ranges' },

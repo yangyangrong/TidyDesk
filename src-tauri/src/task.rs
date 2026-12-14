@@ -12,6 +12,7 @@ use crate::{
     registry,
     storage::{TaskDetail, TaskStore},
     watermark,
+    watermark_remove,
 };
 use chrono::Utc;
 use serde_json::{json, Value};
@@ -126,7 +127,7 @@ async fn run_task(app: AppHandle, store: TaskStore, task: Task, req: TaskRequest
 /// 分派表里已实现的所有 runner key。注册中心新增 key 时必须同步实现，否则测试会失败。
 pub(crate) const SUPPORTED_RUNNERS: &[&str] = &[
     "rename", "organize", "image_compress", "duplicates",
-    "image_convert", "image_watermark", "portrait_bg", "pdf_merge",
+    "image_convert", "image_watermark", "image_watermark_remove", "portrait_bg", "pdf_merge",
 ];
 
 async fn execute_runner(app: &AppHandle, task_id: &str, req: &TaskRequest, runner: &str, cancel: Arc<AtomicBool>) -> Result<RunOutcome, String> {
@@ -137,6 +138,7 @@ async fn execute_runner(app: &AppHandle, task_id: &str, req: &TaskRequest, runne
         "duplicates" => execute_duplicates(app.clone(), task_id.to_string(), req.clone()).await,
         "image_convert" => execute_convert(app.clone(), task_id.to_string(), req.clone()).await,
         "image_watermark" => execute_watermark(app.clone(), task_id.to_string(), req.clone()).await,
+        "image_watermark_remove" => execute_remove(app.clone(), task_id.to_string(), req.clone(), cancel).await,
         "portrait_bg" => execute_portrait(app.clone(), task_id.to_string(), req.clone()).await,
         "pdf_merge" => execute_pdf_merge(app.clone(), task_id.to_string(), req.clone()).await,
         _ => Err(format!("未找到任务执行器：{runner}（已实现：{}）", SUPPORTED_RUNNERS.join("、"))),
@@ -307,6 +309,28 @@ async fn execute_watermark(app: AppHandle, task_id: String, req: TaskRequest) ->
     object.insert("taskId".into(), json!(task_id));
     let typed: watermark::WatermarkRequest = serde_json::from_value(Value::Object(object)).map_err(|e| format!("水印参数无效：{e}"))?;
     let result = watermark::watermark_images(app, typed).await?;
+    let mut errors = Vec::new();
+    let mut failures = Vec::new();
+    for item in &result.errors {
+        let code = parse_error_code(&item.code);
+        errors.push(AppError { code: code.unwrap_or(ErrorCode::Unknown), message: item.message.clone(), file: Some(item.file.clone()), detail: Some(item.code.clone()) });
+        failures.push((item.file.clone(), code, item.message.clone()));
+    }
+    let items = items_from(&req.inputs, &task_id, &failures);
+    Ok(RunOutcome {
+        total: result.total, succeeded: result.succeeded, failed: result.failed, skipped: result.skipped,
+        output_dir: result.output_dir, outputs: result.outputs, errors, items, metrics: None,
+    })
+}
+
+/// 图片去水印：选区为归一化坐标，按同样比例应用到每张输入图片。
+async fn execute_remove(app: AppHandle, task_id: String, req: TaskRequest, cancel: Arc<AtomicBool>) -> Result<RunOutcome, String> {
+    let mut object = req.options.as_object().cloned().ok_or_else(|| "去水印参数必须是对象".to_string())?;
+    object.insert("files".into(), json!(req.inputs.clone()));
+    object.insert("outputDir".into(), json!(req.output_dir));
+    object.insert("taskId".into(), json!(task_id));
+    let typed: watermark_remove::RemoveRequest = serde_json::from_value(Value::Object(object)).map_err(|e| format!("去水印参数无效：{e}"))?;
+    let result = watermark_remove::run_remove(app, task_id.clone(), typed, cancel).await?;
     let mut errors = Vec::new();
     let mut failures = Vec::new();
     for item in &result.errors {

@@ -57,6 +57,11 @@ export default createRouter({
                 component: () => import('../views/WatermarkView.vue')
             },
             {
+                path: 'tool/image-watermark-remove',
+                name: 'tool-image-watermark-remove',
+                component: () => import('../views/WatermarkRemoveView.vue')
+            },
+            {
                 path: 'tool/image-portrait-bg',
                 name: 'tool-image-portrait-bg',
                 component: () => import('../views/PortraitBgView.vue')

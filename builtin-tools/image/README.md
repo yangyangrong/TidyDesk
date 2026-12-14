@@ -8,7 +8,8 @@
 |---|---|---|---|---|
 | `image-compress` | 图片批量压缩 | ✅ 已接入统一任务中心 | `src-tauri/src/image_compress.rs` | 无 |
 | `image-convert` | 图片格式转换 | ⚠️ 已实现，尚未进任务中心 | `src-tauri/src/image_convert.rs` | 无 |
-| `image-watermark` | 批量加水印 | ⚠️ 已实现，尚未进任务中心 | `src-tauri/src/watermark.rs` | 无 |
+| `image-watermark` | 批量加水印 | ✅ 已接入统一任务中心 | `src-tauri/src/watermark.rs` | 无 |
+| `image-watermark-remove` | 图片去水印 | ✅ 已接入统一任务中心 | `src-tauri/src/watermark_remove.rs` | 无 |
 | `image-portrait-bg` | 证件照换底色 | ⚠️ 已实现，尚未进任务中心 | `src-tauri/src/portrait_bg.rs` | ONNX Runtime + MODNet 模型 |
 
 ## 本目录放什么
@@ -17,6 +18,16 @@
 - 水印模板（文字/图片水印的位置、透明度、缩放规则）。
 - 证件照规格表（一寸/二寸/护照等尺寸与底色）。
 - 压缩前后对比样本（小图，用于回归验证）。
+
+## 去水印选区协议
+
+`image-watermark-remove` 的选区用 0..1 归一化坐标，矩形（`rects`）与画笔笔画（`strokes`）共用一份掩码：
+
+- 矩形：`x/y/w/h` 均为图片宽高的比例。
+- 画笔：`points` 为归一化点序列，`radius` 相对图片**短边**（0.01 = 短边 1%）。
+- 同一掩码可按比例应用到整批图片；每处选区在 Rust 侧栅格化为像素掩码，再从边界向内做像素修复。
+
+效果边界：不使用 AI 模型，适合小面积、纯色或重复纹理背景；大面积复杂纹理会留下拖影或色块。输出仍走独立目录、唯一文件名和原子写入，源文件不变。
 
 ## 模型与运行库（重要）
 

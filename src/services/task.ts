@@ -11,7 +11,7 @@ import type {Task, TaskItem, TaskRequest, TaskStatus} from '../types';
 /** 已接入统一执行器的工具 id（与 registry.rs 的 task_runner 一一对应） */
 export type ManagedToolId =
     | 'rename' | 'organize' | 'duplicates'
-    | 'image-compress' | 'image-convert' | 'image-watermark' | 'image-portrait-bg'
+    | 'image-compress' | 'image-convert' | 'image-watermark' | 'image-watermark-remove' | 'image-portrait-bg'
     | 'pdf-merge';
 
 export interface ManagedTaskResult {

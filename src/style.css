@@ -196,7 +196,12 @@ button {
     color: #c2d0e4
 }
 
-.nav-item.group.expanded {
+.nav-item.group.expanded,
+.nav-item.group.active {
+    color: white
+}
+
+.nav-item.group.active .arrow {
     color: white
 }
 

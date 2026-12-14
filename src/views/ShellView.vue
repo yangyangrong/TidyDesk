@@ -53,11 +53,17 @@ const iconMap: Record<string, any> = {
   Sparkles
 };
 
-const activeId = computed(() => String(route.params.id || ''));
+/** 工具工作台既有具名路由（tool-image-compress 等），也有兜底的 tool/:id，统一从路径取 id */
+const activeId = computed(() => {
+  if (route.path.startsWith('/tool/') || route.path.startsWith('/coming/')) return route.path.split('/')[2] || '';
+  return String(route.params.id || '');
+});
 /** 工具工作台页没有分类参数，回查工具自身分类，让侧栏二级保持高亮 */
 const activeCategory = computed(() => {
   if (route.name === 'tool-category') return String(route.params.category || '');
-  if (route.name === 'tool' || route.name === 'coming') return store.tools.find(x => x.id === activeId.value)?.categoryKey || '';
+  if (route.path.startsWith('/tool/') || route.path.startsWith('/coming/')) {
+    return store.tools.find(x => x.id === activeId.value)?.categoryKey || '';
+  }
   return '';
 });
 
@@ -108,6 +114,14 @@ const navTree = computed(() => [
   }
 ]);
 
+/** 当前路由所属的一级分组，让一级菜单在二级页也保持选中态 */
+const activeGroupKey = computed(() => {
+  const path = route.path;
+  if (path === '/') return '';
+  if (path.startsWith('/tool/') || path.startsWith('/coming/')) return 'tools';
+  return navTree.value.find(g => path === g.path || path.startsWith(`${g.path}/`))?.key || '';
+});
+
 const runningCount = computed(() => store.tasks.filter(x => x.status === 'running' || x.status === 'pending').length);
 const crumbLabel = computed(() => {
   if (route.path === '/') return t('topbar.home');
@@ -116,7 +130,9 @@ const crumbLabel = computed(() => {
     const hit = g.children.find(c => c.path === route.path);
     if (hit) return hit.label;
   }
-  if (route.name === 'tool' || route.name === 'coming') return store.tools.find(x => x.id === activeId.value)?.name || t('topbar.tool');
+  if (route.path.startsWith('/tool/') || route.path.startsWith('/coming/')) {
+    return store.tools.find(x => x.id === activeId.value)?.name || t('topbar.tool');
+  }
   if (route.name === 'task-detail') return t('tasks.sections.detail.title');
   if (route.name === 'about') return t('topbar.about');
   return t('topbar.tool');
@@ -176,6 +192,8 @@ let unlisten: (() => void)[] = [];
 onMounted(async () => {
   window.addEventListener('keydown', onKey);
   await Promise.all([store.loadRegistry(), store.refreshTasks()]);
+  // 注册表异步加载完后重新同步一次，保证工具 id -> 分类 -> 侧栏高亮可用
+  syncFromRoute(route.path);
   // macOS 菜单栏「TidyDesk → 设置…」走原生菜单事件
   if ('__TAURI_INTERNALS__' in window) {
     try {
@@ -203,8 +221,12 @@ onBeforeUnmount(() => {
 });
 
 /** 路由变化时同步：展开所属一级分组 + 维护旧 page 状态（部分页面仍依赖它） */
-watch(() => route.path, path => {
-  if (path.startsWith('/tool/')) store.openTool(activeId.value);
+function syncFromRoute(path: string) {
+  if (path.startsWith('/tool/') || path.startsWith('/coming/')) {
+    // 注册表可能尚未加载完，先确保「工具中心」展开，工具状态等 openTool 再补
+    store.expanded = 'tools';
+    store.openTool(activeId.value);
+  }
   else if (route.name === 'home') store.page = 'home';
   else if (route.name === 'tools' || route.name === 'tool-category' || route.name === 'tool-favorites') store.page = 'tools';
   else if (route.name === 'tasks' || route.name === 'task-detail') store.page = 'tasks';
@@ -213,7 +235,8 @@ watch(() => route.path, path => {
 
   const group = navTree.value.find(g => path === g.path || path.startsWith(`${g.path}/`));
   if (group) store.expanded = group.key;
-}, {immediate: true});
+}
+watch(() => route.path, syncFromRoute, {immediate: true});
 
 function changeTheme() {
   store.theme = store.theme === 'dark' ? 'light' : 'dark';
@@ -244,7 +267,8 @@ function changeTheme() {
           {{ t('nav.home') }}
         </button>
         <section v-for="g in navTree" :key="g.key" class="nav-group">
-          <button class="nav-item group" :class="{expanded:store.expanded===g.key}" @click="enterGroup(g)">
+          <button class="nav-item group" :class="{expanded:store.expanded===g.key, active:activeGroupKey===g.key}"
+                  @click="enterGroup(g)">
             <component :is="iconMap[g.icon]||Sparkles" :size="17"/>
             <span class="nav-label">{{ g.label }}</span>
             <span v-if="g.key==='tasks' && runningCount" class="nav-count">{{ runningCount }}</span>

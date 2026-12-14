@@ -1,8 +1,8 @@
 export default {
   app: {
     name: 'TidyDesk',
-    tagline: '轻办公工具箱',
-    windowTitle: 'TidyDesk 轻办公工具箱'
+    tagline: '轻办公',
+    windowTitle: 'TidyDesk'
   },
 
   common: {
@@ -89,6 +89,7 @@ export default {
     'image-compress': { name: '图片压缩', description: '批量压缩图片并控制输出质量' },
     'image-convert': { name: '图片格式转换', description: '在常用图片格式之间转换' },
     'image-watermark': { name: '图片加水印', description: '给图片批量添加文字水印并控制样式' },
+    'image-watermark-remove': { name: '图片去水印', description: '框选水印区域，本地修复背景，批量处理' },
     'image-portrait-bg': { name: '证件照换背景', description: '给单色背景证件照换成白/蓝/红底' },
     'pdf-merge': { name: 'PDF 合并', description: '将多个 PDF 合并为一个文件' },
     'pdf-split': { name: 'PDF 拆分', description: '按页码拆分 PDF 文件' },
@@ -244,7 +245,7 @@ export default {
       closeDesc: '关闭搜索、设置或对话框'
     },
     about: {
-      tagline: '轻办公工具箱 · 本地优先的桌面效率工具',
+      tagline: '轻办公 · 本地优先的桌面效率工具',
       version: '版本 {version} · 个人版',
       privacy: '文件在本地处理，安心又简单'
     }
