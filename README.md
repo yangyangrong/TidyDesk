@@ -252,6 +252,80 @@ npm run dev:web
 
 然后浏览器打开 <http://127.0.0.1:1420/>。但这种方式**没有 Tauri 后端**，所有需要调用本地文件、任务中心的按钮都会失效，仅适合看布局和样式。
 
+### 打包成 Windows exe（NSIS 安装器）
+
+前置条件：步骤 1～5 的环境都已装好，且已执行过 `npm ci`。打包不需要手动准备图标或运行 Vite，Tauri CLI 会自己串起来。
+
+在项目根目录执行：
+
+```powershell
+npm run tauri build -- --bundles nsis
+```
+
+这一条内部依次做四件事：
+
+1. `pretauri` 钩子执行图标脚本（source.png 没变就跳过，见步骤 8）。
+2. `beforeBuildCommand` 执行 `npm run build`：先 `vue-tsc` 类型检查，再 Vite 构建，产物在 `dist/`。
+3. Tauri CLI 调用 `cargo` 以 release 模式编译 Rust 后端。
+4. NSIS 把前端产物、Rust 可执行文件和资源打成安装包。
+
+关于第 4 步的 NSIS 工具：首次打包时 Tauri 会自动联网从 GitHub 下载 `nsis-3.13.zip`（约 2.3 MB），解压并缓存到 `%LOCALAPPDATA%\tauri\NSIS-3.13`（即 `C:\Users\<用户名>\AppData\Local\tauri\NSIS-3.13`）。**这套工具只下载一次，以后打包直接复用，不会再下载。**
+
+> 如果看到 `Downloading https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip` 之后报 `failed to bundle project: timeout: global`，这是**下载 NSIS 工具超时**，不是代码或编译出错——此时 Rust 其实已经编译好了 `src-tauri\target\release\tidydesk.exe`。国内访问 GitHub 不稳定，重跑一次命令往往就成功了。若反复超时，手动把工具放进缓存即可彻底绕过下载：
+>
+> 1. 用任意方式（浏览器、下载器或代理）下载 `nsis-3.13.zip`，官方地址同上。
+> 2. 解压后把里面的 `nsis-3.13` 整个文件夹复制到 `%LOCALAPPDATA%\tauri\` 下，并**改名为 `NSIS-3.13`**，确保最终路径是 `%LOCALAPPDATA%\tauri\NSIS-3.13\NSIS.exe`（文件夹里应有 `NSIS.exe` 和 `makensis.exe`）。
+> 3. 重新执行打包命令。Tauri 检测到缓存里的 `NSIS.exe` 校验通过，就会直接跳过下载。
+
+首次打包要重新编译 release 版本，通常需要十几分钟；之后会快很多。成功后产物在：
+
+```text
+src-tauri/target/release/bundle/nsis/TidyDesk_0.1.0_x64-setup.exe
+```
+
+`TidyDesk_0.1.0_x64-setup.exe` 就是给普通用户下载安装的那个文件。只想要企业 MSI 时把参数换成 `--bundles msi`，两个都要用 `--bundles nsis,msi`。改了前端或 Rust 代码后重新执行同一条命令即可，产物会被覆盖。
+
+### 安装包怎么装、装到哪里（当前配置）
+
+`src-tauri/tauri.conf.json` 的 `bundle` 下已配置 `licenseFile` 和 `windows.nsis`，当前打包出来的安装包行为如下：
+
+| 项目 | 当前配置 | 说明 |
+|---|---|---|
+| 安装包类型 | NSIS `-setup.exe` | 文件名带产品名、版本和架构 |
+| 安装模式 | `perMachine` | 给这台电脑所有用户装，**双击会弹 UAC 要求管理员权限** |
+| 默认安装目录 | `C:\Program Files\TidyDesk` | 64 位系统走 `Program Files`；安装向导里可改 |
+| 许可协议页 | 有，「我接受 / 我不接受」两个单选按钮 | 默认两个都不选，必须手动点「我接受」才能继续；选「我不接受」装不了。协议正文是 `src-tauri/LICENSE.txt` |
+| 开始菜单 | 创建 `TidyDesk` 快捷方式，直接放在开始菜单的程序列表里 | 默认不再额外建一层 `TidyDesk` 文件夹 |
+| 桌面快捷方式 | 完成页勾选「创建桌面快捷方式」才会建 | 静默 `/S` 或被动 `/P` 安装时会自动创建 |
+| 卸载 | 安装目录里有 `uninstall.exe`；「设置 → 应用 → 安装的应用」也能卸 | 卸载项写在本机注册表（HKLM），需要管理员权限 |
+| 安装语言 | 简体中文（`nsis.languages: ["SimpChinese"]`） | 未开启语言选择界面 |
+| WebView2 | 安装时若缺运行时，联网下载引导程序 | 未内嵌离线包，安装时需要网络 |
+| 应用信息 | 名称 `TidyDesk`，版本 `0.1.0`，标识 `com.tidydesk.toolbox`，描述「本地办公工具箱」 | 这些值来自 `tauri.conf.json` 的 `productName` / `version` / `identifier` / `shortDescription` |
+
+用户拿到 `-setup.exe` 后的实际体验：双击 → 弹 UAC 点「是」→ 若未签名弹 SmartScreen 点「更多信息 → 仍要运行」→ 欢迎页 → **许可协议页（必须选「我接受」才能点下一步）** → 选择安装位置（默认 `C:\Program Files\TidyDesk`）→ 安装 → 完成页可勾选创建桌面快捷方式和启动应用。它不是绿色单文件，安装后是一个目录加快捷方式，卸载走标准入口。
+
+当前 `bundle` 配置片段（决定是否装到 Program Files、是否显示协议页）：
+
+```json
+"bundle": {
+  "licenseFile": "LICENSE.txt",
+  "windows": {
+    "nsis": {
+      "installMode": "perMachine",
+      "installerHooks": "./windows/hooks.nsh",
+      "languages": ["SimpChinese"]
+    }
+  }
+}
+```
+
+- `licenseFile` 指向 `src-tauri/LICENSE.txt`，提供许可协议正文；有它才会出现协议页。
+- `installMode: perMachine` 装到 `C:\Program Files\TidyDesk` 并要求管理员权限。想改回只给当前用户装、不要 UAC，改成 `currentUser`；`both` 让用户自己选，但需要管理员权限。
+- `installerHooks` 指向 `src-tauri/windows/hooks.nsh`，里面定义 `MUI_LICENSEPAGE_RADIOBUTTONS`，把协议页设为「接受/不接受」双选、默认不选。要恢复成默认的单个「我同意」按钮，删掉该 hooks 配置及文件即可。
+- 协议正文改 `LICENSE.txt`；按钮文字在 `windows/hooks.nsh` 里改。
+
+改完配置要重新打包才会生效。版本号改动记得同步 `package.json`、`tauri.conf.json`、`Cargo.toml` 三处，发布流程见下方「发布最新版下载」。
+
 ### 本地自检
 
 ```powershell
@@ -276,6 +350,7 @@ cargo test --manifest-path src-tauri/Cargo.toml   # Rust 注册中心/分派表�
 | 窗口启动后白屏 | 确认终端里 Vite 地址 `127.0.0.1:1420` 可访问；检查是否有 Tauri 相关报错；重启终端重试 |
 | 证件照/抠图功能不可用 | 检查 `src-tauri/libs/onnxruntime.dll` 与 `src-tauri/models/modnet.onnx` 是否存在（均在仓库中）；也可设置环境变量 `ORT_DYLIB_PATH` 指向 dll 的完整路径 |
 | 提示缺少 WebView2 | 按步骤 4 安装 Evergreen Runtime |
+| 打包报 `failed to bundle project: timeout: global`，卡在 `Downloading .../nsis-3.13.zip` | 首次打包要从 GitHub 下载 NSIS 工具，国内网络超时；Rust 已编译成功。重跑命令，或按「打包成 Windows exe」一节手动把 `NSIS-3.13` 放进 `%LOCALAPPDATA%\tauri\` |
 | 打 MSI 报 `failed to run light.exe` | 启用 Windows 可选功能「VBSCRIPT」（设置 → 应用 → 可选功能 → 更多 Windows 功能），重启后再试 |
 | 从 Mac 拷贝代码后编译异常 | 删除本机 `node_modules/` 和 `src-tauri/target/`，在 Windows 上重新执行 `npm ci` 和 `npm run dev` |
 
