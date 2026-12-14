@@ -41,6 +41,7 @@ export default createRouter({
             {path: 'tool/organize', name: 'tool-organize', component: () => import('../views/OrganizeView.vue')},
             {path: 'tool/duplicates', name: 'tool-duplicates', component: () => import('../views/DuplicatesView.vue')},
             {path: 'tool/pdf-merge', name: 'tool-pdf-merge', component: () => import('../views/PdfMergeView.vue')},
+            {path: 'tool/text-dedupe', name: 'tool-text-dedupe', component: () => import('../views/TextDedupeView.vue')},
             {
                 path: 'tool/image-compress',
                 name: 'tool-image-compress',

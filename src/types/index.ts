@@ -528,6 +528,34 @@ export interface MergePdfResult {
     segments: PageSegment[];
 }
 
+/* ============================ 文本去重 ============================ */
+
+/** 去重选项：预览与任务提交共用同一份配置。 */
+export interface DedupeSettings {
+    trim: boolean;
+    ignoreCase: boolean;
+    keepEmpty: boolean;
+    strategy: 'first' | 'last';
+}
+
+/** 预览里的一行引用（行号为原文件 1 基行号）。 */
+export interface DedupeLineRef {
+    line: number;
+    text: string;
+}
+
+/** 只读预览结果：不写文件、不进任务中心。 */
+export interface DedupePreview {
+    sourceName: string;
+    originalLines: number;
+    resultLines: number;
+    removedLines: number;
+    strategy: string;
+    kept: DedupeLineRef[];
+    removed: DedupeLineRef[];
+    truncated: boolean;
+}
+
 /* ============================ 图片加水印 ============================ */
 
 /** 水印位置：九宫格或平铺。 */

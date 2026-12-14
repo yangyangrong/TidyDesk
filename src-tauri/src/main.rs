@@ -12,6 +12,7 @@ mod pdf_merge;
 mod watermark;
 mod watermark_remove;
 mod portrait_bg;
+mod text_dedupe;
 use tauri::{Emitter, Manager};
 
 /* 说明：批量重命名等会改动文件的操作已全部迁入 task.rs 的统一执行器，
@@ -47,7 +48,8 @@ pub fn run(){
    portrait_bg::estimate_portrait,
    organize::scan_organize,organize::preview_organize,
    duplicates::scan_duplicates,duplicates::restore_files,duplicates::export_duplicates_csv,
-   pdf_merge::probe_pdfs,pdf_merge::open_path
+   pdf_merge::probe_pdfs,pdf_merge::open_path,
+   text_dedupe::preview_dedupe_text,text_dedupe::preview_dedupe_file
   ]);
  #[cfg(desktop)]
  let builder=builder.menu(|app| build_app_menu(app)).on_menu_event(|app,event|{

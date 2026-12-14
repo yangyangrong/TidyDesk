@@ -11,6 +11,7 @@ use crate::{
     portrait_bg,
     registry,
     storage::{TaskDetail, TaskStore},
+    text_dedupe,
     watermark,
     watermark_remove,
 };
@@ -128,6 +129,7 @@ async fn run_task(app: AppHandle, store: TaskStore, task: Task, req: TaskRequest
 pub(crate) const SUPPORTED_RUNNERS: &[&str] = &[
     "rename", "organize", "image_compress", "duplicates",
     "image_convert", "image_watermark", "image_watermark_remove", "portrait_bg", "pdf_merge",
+    "text_dedupe",
 ];
 
 async fn execute_runner(app: &AppHandle, task_id: &str, req: &TaskRequest, runner: &str, cancel: Arc<AtomicBool>) -> Result<RunOutcome, String> {
@@ -141,6 +143,7 @@ async fn execute_runner(app: &AppHandle, task_id: &str, req: &TaskRequest, runne
         "image_watermark_remove" => execute_remove(app.clone(), task_id.to_string(), req.clone(), cancel).await,
         "portrait_bg" => execute_portrait(app.clone(), task_id.to_string(), req.clone()).await,
         "pdf_merge" => execute_pdf_merge(app.clone(), task_id.to_string(), req.clone()).await,
+        "text_dedupe" => execute_text_dedupe(app.clone(), task_id.to_string(), req.clone()).await,
         _ => Err(format!("未找到任务执行器：{runner}（已实现：{}）", SUPPORTED_RUNNERS.join("、"))),
     }
 }
@@ -385,6 +388,66 @@ async fn execute_pdf_merge(app: AppHandle, task_id: String, req: TaskRequest) ->
         total: result.files_count, succeeded: result.files_count, failed: 0, skipped: 0,
         output_dir: result.output_dir, outputs: vec![result.output_path.clone()], errors: Vec::new(), items,
         metrics: Some(json!({ "outputPath": result.output_path, "totalPages": result.total_pages, "bytes": result.bytes })),
+    })
+}
+
+/// 文本去重：选中的文件逐个去重并写出新文件，源文件只读不改。
+/// 输入只允许文件路径；粘贴文本只走只读预览命令，不进任务中心。
+async fn execute_text_dedupe(app: AppHandle, task_id: String, req: TaskRequest) -> Result<RunOutcome, String> {
+    let opts = text_dedupe::options_from(&req.options)?;
+    let output = PathBuf::from(&req.output_dir);
+    emit_progress(&app, &task_id, 0, req.inputs.len(), "", 0, 0);
+
+    let task_id_job = task_id.clone();
+    let app_job = app.clone();
+    let inputs = req.inputs.clone();
+    let run = tauri::async_runtime::spawn_blocking(move || {
+        let mut succeeded = 0usize;
+        let mut failed = 0usize;
+        let mut outputs = Vec::new();
+        let mut errors = Vec::new();
+        let mut failures = Vec::new();
+        let mut original_lines = 0usize;
+        let mut result_lines = 0usize;
+
+        for (index, input) in inputs.iter().enumerate() {
+            let source = PathBuf::from(input);
+            let name = Path::new(input).file_name().unwrap_or_default().to_string_lossy().to_string();
+            let outcome = fs::read(&source)
+                .map_err(|e| (ErrorCode::SourceNotFound, format!("读取文件失败：{e}")))
+                .and_then(|data| {
+                    let out_name = text_dedupe::output_name_for_input(&source);
+                    text_dedupe::dedupe_to_file(&data, &opts, &output, &out_name)
+                        .map_err(|e| (ErrorCode::OutputUnwritable, e))
+                });
+            match outcome {
+                Ok((stats, path)) => {
+                    succeeded += 1;
+                    original_lines += stats.original_lines;
+                    result_lines += stats.result_lines;
+                    outputs.push(path.to_string_lossy().to_string());
+                }
+                Err((code, message)) => {
+                    failed += 1;
+                    errors.push(AppError { code, message: message.clone(), file: Some(name.clone()), detail: None });
+                    failures.push((input.clone(), Some(code), message));
+                }
+            }
+            emit_progress(&app_job, &task_id_job, index + 1, inputs.len(), &name, succeeded, failed);
+        }
+        (succeeded, failed, outputs, errors, failures, original_lines, result_lines)
+    }).await.map_err(|e| e.to_string())?;
+
+    let (succeeded, failed, outputs, errors, failures, original_lines, result_lines) = run;
+    let items = items_from(&req.inputs, &task_id, &failures);
+    Ok(RunOutcome {
+        total: req.inputs.len(), succeeded, failed, skipped: 0,
+        output_dir: req.output_dir.clone(), outputs, errors, items,
+        metrics: Some(json!({
+            "originalLines": original_lines,
+            "resultLines": result_lines,
+            "removedLines": original_lines.saturating_sub(result_lines),
+        })),
     })
 }
 
