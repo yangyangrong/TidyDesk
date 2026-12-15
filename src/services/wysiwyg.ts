@@ -102,6 +102,9 @@ function convertTaskLabels(root: HTMLElement) {
     }
 }
 
+/** 行内节点对应的 Markdown 标记，供编辑器在光标进入时露出源码提示。 */
+const INLINE_MARK: Record<string, string> = {STRONG: '**', EM: '*', CODE: '`', DEL: '~~', MARK: '=='};
+
 /** 生成一个块外壳：`.wb-b` 与缓存里的块一一对应，回车在壳内换行也不会丢映射。 */
 export function renderBlockElement(src: string): HTMLElement {
     const built = buildBlock(src);
@@ -109,6 +112,9 @@ export function renderBlockElement(src: string): HTMLElement {
     wrap.className = 'wb-b';
     wrap.dataset.kind = built.kind;
     wrap.innerHTML = built.html;
+    wrap.querySelectorAll<HTMLElement>('strong, em, code, del, mark').forEach(el => {
+        el.dataset.md = INLINE_MARK[el.tagName] || '';
+    });
     convertTaskLabels(wrap);
     return wrap;
 }

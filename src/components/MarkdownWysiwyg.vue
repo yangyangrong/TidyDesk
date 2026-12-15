@@ -336,11 +336,136 @@ function offsetWithin(root: HTMLElement, node: Node, offset: number): number {
   return range.toString().length;
 }
 
+/* ============================ 行内即时渲染 ============================ */
+
+/** 顺序很重要：** 要先于 *，否则 **粗** 会被当成斜体。 */
+const INLINE_RULES: Array<{delim: string; tag: string}> = [
+  {delim: '**', tag: 'strong'},
+  {delim: '~~', tag: 'del'},
+  {delim: '`', tag: 'code'},
+  {delim: '*', tag: 'em'},
+];
+
+function markInlineNode(el: HTMLElement) {
+  const mark: Record<string, string> = {STRONG: '**', EM: '*', CODE: '`', DEL: '~~', MARK: '=='};
+  el.dataset.md = mark[el.tagName] || '';
+}
+
+function closestInlineNode(node: Node | null): HTMLElement | null {
+  let cursor = node;
+  while (cursor && cursor !== host.value) {
+    if (cursor.nodeType === 1) {
+      const el = cursor as HTMLElement;
+      if (el.dataset.md && /^(STRONG|EM|CODE|DEL|MARK)$/.test(el.tagName)) return el;
+    }
+    cursor = cursor.parentNode;
+  }
+  return null;
+}
+
+function updateInlineHighlight() {
+  const el = host.value;
+  if (!el) return;
+  el.querySelectorAll('.wb-inline-active').forEach(node => node.classList.remove('wb-inline-active'));
+  const range = currentRange();
+  if (!range || !insideHost(range.startContainer)) return;
+  closestInlineNode(range.startContainer)?.classList.add('wb-inline-active');
+}
+
+/**
+ * 光标停在一个行内格式的首/尾时按退格：先拆掉格式、还原成普通文字；
+ * 再按一次才真的删字。这里不把 `*` 塞回文本节点，避免保存时被 escapeText 转义成字面量。
+ */
+function handleInlineBackspace(event: KeyboardEvent): boolean {
+  const range = currentRange();
+  if (!range || !range.collapsed) return false;
+  const inline = closestInlineNode(range.startContainer);
+  if (!inline) return false;
+  const text = inline.textContent || '';
+  const caret = offsetWithin(inline, range.startContainer, range.startOffset);
+  const atStart = caret === 0;
+  const atEnd = caret === text.length;
+  if (!atStart && !atEnd) return false;
+
+  event.preventDefault();
+  const plain = document.createTextNode(text);
+  rendering = true;
+  inline.replaceWith(plain);
+  observer?.takeRecords();
+  rendering = false;
+  const next = document.createRange();
+  next.setStart(plain, atStart ? 0 : text.length);
+  next.collapse(true);
+  const sel = selection();
+  sel?.removeAllRanges();
+  sel?.addRange(next);
+  markDirty(plain);
+  scheduleEmit();
+  updateInlineHighlight();
+  return true;
+}
+
+/**
+ * 在同一文本节点里找到刚打完的成对标记，把中间文字包成格式节点。
+ * 只处理同一 text node 的情况——这正是逐字输入时的形态，跨节点场景交给后续迭代。
+ */
+function applyInlineRule(): boolean {
+  const range = currentRange();
+  if (!range || !range.collapsed) return false;
+  const container = range.startContainer;
+  if (container.nodeType !== Node.TEXT_NODE) return false;
+  const textNode = container as Text;
+  const parent = textNode.parentElement;
+  if (!parent || parent.closest('pre, code, a, .wb-fence, .wb-mermaid')) return false;
+  // 第一轮只做单层行内格式，嵌套（粗体里再写斜体）留到后续迭代
+  if (closestInlineNode(textNode)) return false;
+
+  const offset = range.startOffset;
+  const before = textNode.data.slice(0, offset);
+  if (!before) return false;
+
+  for (const rule of INLINE_RULES) {
+    if (!before.endsWith(rule.delim)) continue;
+    const closeStart = offset - rule.delim.length;
+    const searchArea = before.slice(0, closeStart);
+    const openStart = searchArea.lastIndexOf(rule.delim);
+    if (openStart < 0) continue;
+    const innerStart = openStart + rule.delim.length;
+    if (closeStart <= innerStart) continue;
+    const inner = textNode.data.slice(innerStart, closeStart);
+    if (!inner || /[\r\n]/.test(inner)) continue;
+    // 避免把 *** / ~~~ 这类三重标记拆成一对半
+    if (rule.delim === '*' || rule.delim === '**') {
+      if (textNode.data[openStart - 1] === '*' || textNode.data[innerStart] === '*') continue;
+    }
+    if (rule.delim === '~~' && (textNode.data[openStart - 1] === '~' || textNode.data[innerStart] === '~')) continue;
+
+    const el = document.createElement(rule.tag);
+    markInlineNode(el);
+    el.textContent = inner;
+    const frag = document.createDocumentFragment();
+    const head = textNode.data.slice(0, openStart);
+    const tail = textNode.data.slice(offset);
+    if (head) frag.appendChild(document.createTextNode(head));
+    frag.appendChild(el);
+    if (tail) frag.appendChild(document.createTextNode(tail));
+    rendering = true;
+    textNode.replaceWith(frag);
+    observer?.takeRecords();
+    rendering = false;
+    placeCaret(el, inner.length);
+    updateInlineHighlight();
+    return true;
+  }
+  return false;
+}
+
 /* ============================ 输入事件 ============================ */
 
 function onInput(event: Event) {
   if (composing || (event as InputEvent).isComposing) return;
   dropGhostIfTyped();
+  applyInlineRule();
   applyInputRule();
   scheduleEmit();
 }
@@ -738,7 +863,7 @@ function onKeydown(event: KeyboardEvent) {
     return;
   }
   if (event.key === 'Backspace') {
-    handleBackspace(event);
+    if (!handleInlineBackspace(event)) handleBackspace(event);
     return;
   }
   if (event.key === 'Tab') {
@@ -907,6 +1032,7 @@ function toggleInline(kind: 'bold' | 'italic' | 'strike' | 'mark' | 'code') {
   }
   if (range.collapsed) {
     const node = document.createElement(MAKE_OF[kind]);
+    markInlineNode(node);
     node.appendChild(document.createTextNode('\u200b'));
     range.insertNode(node);
     const inner = document.createRange();
@@ -919,6 +1045,7 @@ function toggleInline(kind: 'bold' | 'italic' | 'strike' | 'mark' | 'code') {
     return;
   }
   const node = document.createElement(MAKE_OF[kind]);
+  markInlineNode(node);
   try {
     range.surroundContents(node);
   } catch {
@@ -1208,6 +1335,7 @@ function emitFormat() {
 }
 
 function onSelectionChange() {
+  updateInlineHighlight();
   emitFormat();
 }
 
@@ -1465,6 +1593,35 @@ onBeforeUnmount(() => {
   text-align: left;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+/* ---------- 行内标记：光标进入格式时露出 ** / * / ` / ~~ ---------- */
+.wb-host :deep([data-md]) {
+  position: relative;
+}
+
+.wb-host :deep(.wb-inline-active[data-md])::before,
+.wb-host :deep(.wb-inline-active[data-md])::after {
+  content: attr(data-md);
+  position: absolute;
+  top: 0;
+  color: var(--muted-foreground);
+  font-family: 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: inherit;
+  opacity: .75;
+  pointer-events: none;
+  user-select: none;
+}
+
+.wb-host :deep(.wb-inline-active[data-md])::before {
+  right: 100%;
+  margin-right: 1px;
+}
+
+.wb-host :deep(.wb-inline-active[data-md])::after {
+  left: 100%;
+  margin-left: 1px;
 }
 
 /* ---------- 任务列表勾选框 ---------- */
