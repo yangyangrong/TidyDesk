@@ -29,7 +29,8 @@ import {
   Strikethrough,
   Table2,
 } from 'lucide-vue-next';
-import {countStats, renderMarkdown, type OutlineItem} from '../services/markdown';
+import {countStats, type OutlineItem, renderMarkdown} from '../services/markdown';
+import {mermaidThemeKey, renderMermaidDiagram} from '../services/mermaid';
 import MarkdownWysiwyg, {type FormatState} from '../components/MarkdownWysiwyg.vue';
 
 interface MarkdownDoc {
@@ -106,7 +107,10 @@ const rendered = computed(() => renderMarkdown(renderSource.value));
 
 watch(rendered, value => {
   if (mode.value === 'source') outline.value = value.outline;
-  void nextTick(resolveImages);
+  void nextTick(() => {
+    void resolveImages();
+    void resolveMermaid();
+  });
 });
 
 function setMode(next: 'wysiwyg' | 'source') {
@@ -157,6 +161,48 @@ async function resolveImages() {
     const url = await resolveImage(rel);
     if (url) img.src = url;
     else img.classList.add('md-img-missing');
+  }
+}
+
+let mermaidGeneration = 0;
+let themeObserver: MutationObserver | null = null;
+
+/** 源码模式预览：把 mermaid 围栏换成真正的图，源码文件本身不动。 */
+async function resolveMermaid() {
+  const root = previewEl.value;
+  if (!root) return;
+  const fences = Array.from(root.querySelectorAll<HTMLElement>('.md-fence[data-lang="mermaid"]'));
+  if (!fences.length) return;
+  const generation = ++mermaidGeneration;
+
+  for (const fence of fences) {
+    const codeEl = fence.querySelector<HTMLElement>('pre.md-pre');
+    if (!codeEl || codeEl.dataset.mermaidDone === '1') continue;
+    codeEl.dataset.mermaidDone = '1';
+    const code = codeEl.textContent || '';
+    const html = await renderMermaidDiagram(code);
+    if (generation !== mermaidGeneration || !codeEl.isConnected) continue;
+    const holder = document.createElement('div');
+    holder.className = 'md-mermaid';
+    holder.dataset.code = code;
+    holder.dataset.theme = mermaidThemeKey();
+    holder.innerHTML = html;
+    codeEl.replaceWith(holder);
+  }
+}
+
+/** 主题切换后重画已有图表：源码已经不在 DOM 里，从 data-code 取回。 */
+async function rerenderMermaid() {
+  const root = previewEl.value;
+  if (!root) return;
+  const holders = Array.from(root.querySelectorAll<HTMLElement>('.md-mermaid[data-code]'));
+  if (!holders.length) return;
+  const generation = ++mermaidGeneration;
+  for (const holder of holders) {
+    const html = await renderMermaidDiagram(holder.dataset.code || '');
+    if (generation !== mermaidGeneration || !holder.isConnected) continue;
+    holder.dataset.theme = mermaidThemeKey();
+    holder.innerHTML = html;
   }
 }
 
@@ -597,6 +643,10 @@ onMounted(() => {
   if (mode.value === 'source') renderSource.value = content.value;
   document.addEventListener('click', closeMenu);
   window.addEventListener('keydown', onWindowKeydown);
+  themeObserver = new MutationObserver(() => {
+    if (mode.value === 'source') void rerenderMermaid();
+  });
+  themeObserver.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
 });
 
 onBeforeUnmount(() => {
@@ -604,6 +654,8 @@ onBeforeUnmount(() => {
   clearTimeout(noticeTimer);
   document.removeEventListener('click', closeMenu);
   window.removeEventListener('keydown', onWindowKeydown);
+  themeObserver?.disconnect();
+  themeObserver = null;
 });
 </script>
 

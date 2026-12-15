@@ -375,7 +375,7 @@ function renderBlocks(lines: string[], outline: OutlineItem[]): string {
             }
             const code = body.join('\n');
             out.push(
-                `<div class="md-fence"><div class="md-fence-bar"><span>${esc(lang || 'text')}</span></div>` +
+                `<div class="md-fence" data-lang="${esc(lang || 'text')}"><div class="md-fence-bar"><span>${esc(lang || 'text')}</span></div>` +
                     `<pre class="md-pre"><code class="lang-${esc(lang || 'text')}">${highlight(code, lang)}</code></pre></div>`,
             );
             i = cursor + 1;

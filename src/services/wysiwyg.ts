@@ -57,6 +57,19 @@ export function buildBlock(src: string): BuiltBlock {
     const first = src.split('\n')[0];
     if (RE_FENCE_LINE.test(first)) {
         const {lang, code} = fenceParts(src);
+        if (lang.toLowerCase() === 'mermaid') {
+            // 图形是非编辑区；源码一直留在 <pre> 里，隐藏时也能被 serializeFence 原样读回。
+            return {
+                kind: 'fence',
+                html:
+                    `<div class="wb-fence wb-mermaid" data-lang="mermaid" data-view="preview">` +
+                    `<div class="wb-fence-bar" contenteditable="false"><span>mermaid</span>` +
+                    `<button type="button" class="wb-mermaid-toggle" contenteditable="false">源码</button></div>` +
+                    `<pre class="wb-code wb-mermaid-source" spellcheck="false">${codeToHtml(code)}</pre>` +
+                    `<div class="wb-mermaid-preview" contenteditable="false"><span class="wb-mermaid-loading">正在渲染图表…</span></div>` +
+                    `</div>`,
+            };
+        }
         return {
             kind: 'fence',
             html:
@@ -224,10 +237,26 @@ function serializeQuote(el: Element): string {
         .join('\n');
 }
 
+/** <pre> 里的 <br> 在隐藏状态下 innerText 不一定还原成换行，直接按节点读最稳。 */
+function preTextOf(pre: Element | null): string {
+    if (!pre) return '';
+    let out = '';
+    const walk = (node: Node) => {
+        if (node.nodeType === Node.TEXT_NODE) out += node.textContent || '';
+        else if (node.nodeType === Node.ELEMENT_NODE) {
+            const el = node as HTMLElement;
+            if (el.tagName === 'BR') out += '\n';
+            else Array.from(el.childNodes).forEach(walk);
+        }
+    };
+    Array.from(pre.childNodes).forEach(walk);
+    return out;
+}
+
 function serializeFence(el: Element): string {
     const lang = el.getAttribute('data-lang') || '';
     const pre = el.querySelector('pre');
-    const code = (pre ? textOf(pre) : '').replace(/\u00a0/g, ' ').replace(/\u200b/g, '').replace(/\n+$/, '');
+    const code = preTextOf(pre).replace(/\u00a0/g, ' ').replace(/\u200b/g, '').replace(/\n+$/, '');
     return `\`\`\`${lang}\n${code}\n\`\`\``;
 }
 

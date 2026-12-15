@@ -9,6 +9,7 @@
  */
 import {nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import {emptyDocBlocks, joinBlocks, renderBlockElement, serializeBlockEl, splitTopBlocks} from '../services/wysiwyg';
+import {mermaidThemeKey, renderMermaidDiagram} from '../services/mermaid';
 
 export interface FormatState {
   heading: number;
@@ -64,6 +65,8 @@ let lastEmitted = '';
 let composing = false;
 let linkAnchor: HTMLAnchorElement | null = null;
 let emitTimer: ReturnType<typeof setTimeout> | undefined;
+let mermaidGeneration = 0;
+let themeObserver: MutationObserver | null = null;
 
 /* ============================ 渲染 / 回收 ============================ */
 
@@ -89,6 +92,7 @@ function render(text: string) {
   applyGhostHint();
   void resolveImages();
   emitOutline();
+  void refreshMermaid();
 }
 
 /** 提示文案：默认那句，允许上层覆盖 */
@@ -202,6 +206,7 @@ function emitNow() {
   }
   emitOutline();
   emitFormat();
+  if (host.value?.querySelector('.wb-mermaid')) void refreshMermaid();
 }
 
 function scheduleEmit() {
@@ -480,6 +485,25 @@ async function onPaste(event: ClipboardEvent) {
 function onClick(event: MouseEvent) {
   const target = event.target as HTMLElement | null;
   if (!target) return;
+
+  const mermaidToggle = target.closest<HTMLElement>('.wb-mermaid-toggle');
+  if (mermaidToggle && insideHost(mermaidToggle)) {
+    event.preventDefault();
+    const fence = mermaidToggle.closest<HTMLElement>('.wb-mermaid');
+    if (!fence) return;
+    mermaidGeneration += 1; // 丢弃还没完成的渲染，避免它把用户刚切到的视图改回去
+    const toSource = fence.dataset.view !== 'source';
+    fence.dataset.view = toSource ? 'source' : 'preview';
+    mermaidToggle.textContent = toSource ? '预览' : '源码';
+    if (toSource) {
+      const pre = fence.querySelector<HTMLElement>('pre.wb-mermaid-source');
+      if (pre) placeCaretAtEnd(pre);
+    } else {
+      void refreshMermaid();
+    }
+    return;
+  }
+
   const check = target.closest('.wb-check');
   if (check) {
     event.preventDefault();
@@ -1116,6 +1140,40 @@ async function resolveImages() {
   }
 }
 
+/* ============================ Mermaid 预览 ============================ */
+
+/**
+ * 给 mermaid 围栏渲染图形。源码始终留在隐藏的 <pre> 中：
+ * - 用户没动过的块，保存时沿用缓存里的原始 markdown；
+ * - 切到「源码」改完后，serializeFence 仍从 <pre> 读回最新内容。
+ */
+async function refreshMermaid() {
+  const el = host.value;
+  if (!el) return;
+  const fences = Array.from(el.querySelectorAll<HTMLElement>('.wb-fence.wb-mermaid'));
+  if (!fences.length) return;
+  const generation = ++mermaidGeneration;
+
+  for (const fence of fences) {
+    const pre = fence.querySelector<HTMLElement>('pre.wb-mermaid-source');
+    const holder = fence.querySelector<HTMLElement>('.wb-mermaid-preview');
+    if (!pre || !holder) continue;
+    const code = (pre.textContent || '').replace(/\u200b/g, '');
+    const cacheKey = `${mermaidThemeKey()}\u0000${code}`;
+    if (holder.dataset.code === cacheKey) continue;
+
+    const html = await renderMermaidDiagram(code);
+    if (generation !== mermaidGeneration || !holder.isConnected) continue;
+
+    rendering = true;
+    holder.innerHTML = html;
+    holder.dataset.code = cacheKey;
+    if (fence.dataset.view !== 'source') fence.dataset.view = 'preview';
+    observer?.takeRecords();
+    rendering = false;
+  }
+}
+
 /* ============================ 状态回报（工具栏 / 状态栏） ============================ */
 
 let lastFormat = '';
@@ -1208,12 +1266,18 @@ onMounted(() => {
     observer = new MutationObserver(handleMutations);
     observer.observe(host.value, {childList: true, subtree: true, characterData: true});
   }
+  themeObserver = new MutationObserver(() => {
+    if (host.value?.querySelector('.wb-mermaid')) void refreshMermaid();
+  });
+  themeObserver.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
 });
 
 onBeforeUnmount(() => {
   clearTimeout(emitTimer);
   observer?.disconnect();
   observer = null;
+  themeObserver?.disconnect();
+  themeObserver = null;
   document.removeEventListener('selectionchange', onSelectionChange);
 });
 </script>
@@ -1339,6 +1403,68 @@ onBeforeUnmount(() => {
   tab-size: 2;
   color: var(--ink);
   outline: none;
+}
+
+/* ---------- Mermaid：默认出图，点「源码」才露出可编辑的代码 ---------- */
+.wb-host :deep(.wb-mermaid .wb-fence-bar) {
+  justify-content: space-between;
+}
+
+.wb-host :deep(.wb-mermaid-toggle) {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 10px;
+  letter-spacing: normal;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.wb-host :deep(.wb-mermaid-toggle:hover) {
+  border-color: color-mix(in srgb, var(--brand) 50%, var(--line));
+  color: var(--brand);
+}
+
+.wb-host :deep(.wb-mermaid[data-view='preview'] .wb-mermaid-source),
+.wb-host :deep(.wb-mermaid[data-view='source'] .wb-mermaid-preview) {
+  display: none;
+}
+
+.wb-host :deep(.wb-mermaid-preview) {
+  padding: 14px;
+  overflow-x: auto;
+  text-align: center;
+  background: var(--surface);
+  user-select: none;
+}
+
+.wb-host :deep(.wb-mermaid-preview svg) {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.wb-host :deep(.wb-mermaid-loading) {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.wb-host :deep(.md-mermaid-error) {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, #e5484d 45%, var(--line));
+  border-radius: 8px;
+  background: color-mix(in srgb, #e5484d 8%, var(--surface));
+  color: #d13438;
+  font-family: 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 /* ---------- 任务列表勾选框 ---------- */

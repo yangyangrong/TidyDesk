@@ -3389,6 +3389,37 @@ html[data-theme=dark] .settings-dialog .settings-content::-webkit-scrollbar-thum
     color: var(--ink);
 }
 
+/* Mermaid 预览：白底/深色主题都留一块干净的画布，图太宽时横向滚动 */
+.md-doc .md-mermaid {
+    padding: 14px;
+    overflow-x: auto;
+    text-align: center;
+    background: var(--surface);
+}
+
+.md-doc .md-mermaid svg {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 0 auto;
+}
+
+.md-doc .md-mermaid-error {
+    padding: 10px 12px;
+    border: 1px solid color-mix(in srgb, #e5484d 45%, var(--line));
+    border-radius: 8px;
+    background: color-mix(in srgb, #e5484d 8%, var(--surface));
+    color: #d13438;
+    font-family: 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.6;
+    text-align: left;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+html[data-theme=dark] .md-doc .md-mermaid-error { color: #ff8b8f; }
+
 .md-doc .tok-kw { color: #7a5af8; }
 .md-doc .tok-str { color: #199a63; }
 .md-doc .tok-num { color: #c2691a; }
