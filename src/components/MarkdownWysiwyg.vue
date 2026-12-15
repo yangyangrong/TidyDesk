@@ -336,6 +336,53 @@ function offsetWithin(root: HTMLElement, node: Node, offset: number): number {
   return range.toString().length;
 }
 
+/** 光标是否贴在 root 内容的最前 / 最后；忽略零宽占位符。 */
+function atBoundary(root: HTMLElement, node: Node, offset: number, edge: 'start' | 'end'): boolean {
+  const probe = document.createRange();
+  probe.selectNodeContents(root);
+  try {
+    if (edge === 'start') probe.setEnd(node, offset);
+    else probe.setStart(node, offset);
+  } catch {
+    return false;
+  }
+  return probe.toString().replace(/\u200b/g, '').length === 0;
+}
+
+function makeParagraphBlock(): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'wb-b';
+  wrap.dataset.kind = 'p';
+  wrap.innerHTML = '<p><br></p>';
+  return wrap;
+}
+
+/** 跨块合并时能接住文字的叶子；代码块、表格、引用里的节点不参与，避免把结构塞坏。 */
+function isMergeLeaf(el: HTMLElement): boolean {
+  return /^(P|H[1-6]|LI)$/.test(el.tagName) && !el.closest('.wb-fence, table, .md-table-wrap');
+}
+
+function mergeLeaves(wrap: HTMLElement | null): HTMLElement[] {
+  if (!wrap) return [];
+  return Array.from(wrap.querySelectorAll<HTMLElement>('p, h1, h2, h3, h4, h5, h6, li')).filter(isMergeLeaf);
+}
+
+/** 把 src 的节点挪到 dst 末尾；跳过开头的 <br> 占位和编辑器自己的提示节点。 */
+function moveContentInto(src: HTMLElement, dst: HTMLElement): void {
+  let atHead = true;
+  for (const node of Array.from(src.childNodes)) {
+    if (atHead && node.nodeType === 1) {
+      const el = node as HTMLElement;
+      if (el.classList.contains('wb-ghost') || el.tagName === 'BR') {
+        node.remove();
+        continue;
+      }
+    }
+    atHead = false;
+    dst.appendChild(node);
+  }
+}
+
 /* ============================ 行内即时渲染 ============================ */
 
 /** 顺序很重要：** 要先于 *，否则 **粗** 会被当成斜体。 */
@@ -684,27 +731,48 @@ function takeSep(wrap: Element): string {
 function handleEnterInList(event: KeyboardEvent, range: Range, li: HTMLElement) {
   event.preventDefault();
   const list = li.parentElement;
-  if (!list) return;
-  const text = (li.textContent || '').replace(/\u200b/g, '').trim();
+  const wrap = closestWrap(li);
+  if (!list || !wrap) return;
 
-  if (!text) {
-    // 空项回车 = 退出列表：删掉该项，光标退回上一项或外层项
+  // 子列表不算这一项的内容：空项带子列表时按“非空”处理，回车只新增同级项
+  const nested = Array.from(li.children).filter(el => /^(UL|OL)$/.test(el.tagName)) as HTMLElement[];
+  const own = li.cloneNode(true) as HTMLElement;
+  own.querySelectorAll(':scope > ul, :scope > ol').forEach(node => node.remove());
+  const empty = !nested.length && !(own.textContent || '').replace(/\u200b/g, '').trim();
+
+  if (empty) {
     const prev = li.previousElementSibling as HTMLElement | null;
-    const parentLi = list.closest('li');
-    li.remove();
-    if (!list.children.length) list.remove();
-    if (prev) placeCaretAtEnd(prev);
-    else if (parentLi) placeCaretAtEnd(parentLi);
-    else if (list.parentElement) {
-      const wrap = closestWrap(list);
-      const para = document.createElement('p');
-      para.innerHTML = '<br>';
-      if (wrap) {
-        wrap.appendChild(para);
-        placeCaret(para, 0);
-      }
+    const parentLi = list.closest('li') as HTMLElement | null;
+    if (parentLi) {
+      // 嵌套空项：先退出一级，仍留在列表里
+      parentLi.after(li);
+      if (!list.children.length) list.remove();
+      dirtyBlocks.add(wrap);
+      placeCaret(li, 0);
+      emitNow();
+      return;
     }
-    scheduleEmit();
+    li.remove();
+    if (!list.children.length) {
+      // 最后一项退出列表：换成一个独立的段落块，别把 <p> 塞进空列表外壳
+      const fresh = makeParagraphBlock();
+      wrap.after(fresh);
+      meta.set(fresh, {src: '', sep: takeSep(wrap)});
+      meta.delete(wrap);
+      wrap.remove();
+      dirtyBlocks.add(fresh);
+      placeCaret(fresh.querySelector('p') as HTMLElement, 0);
+    } else if (prev) {
+      dirtyBlocks.add(wrap);
+      placeCaretAtEnd(prev);
+    } else {
+      const fresh = makeParagraphBlock();
+      wrap.before(fresh);
+      meta.set(fresh, {src: '', sep: '\n\n'});
+      dirtyBlocks.add(fresh);
+      placeCaret(fresh.querySelector('p') as HTMLElement, 0);
+    }
+    emitNow();
     return;
   }
 
@@ -712,6 +780,12 @@ function handleEnterInList(event: KeyboardEvent, range: Range, li: HTMLElement) 
   tail.setEnd(li, li.childNodes.length);
   tail.setStart(range.endContainer, range.endOffset);
   const rest = tail.extractContents();
+  // 子列表留在原项：回车不该把已经嵌套的内容一起顺走
+  for (const node of Array.from(rest.querySelectorAll('ul, ol'))) {
+    const parent = node.parentNode;
+    if (parent && parent !== rest) parent.removeChild(node);
+    li.appendChild(node);
+  }
   const next = document.createElement('li');
   if (li.classList.contains('wb-task') || li.querySelector(':scope > .wb-check')) {
     next.classList.add('wb-task');
@@ -723,6 +797,7 @@ function handleEnterInList(event: KeyboardEvent, range: Range, li: HTMLElement) 
   }
   next.appendChild(rest);
   li.after(next);
+  dirtyBlocks.add(wrap);
   placeCaret(next, 0);
   scheduleEmit();
 }
@@ -730,7 +805,8 @@ function handleEnterInList(event: KeyboardEvent, range: Range, li: HTMLElement) 
 function handleEnter(event: KeyboardEvent) {
   const range = currentRange();
   if (!range) return;
-  if (closestTag(range.startContainer, 'PRE') || closestTag(range.startContainer, 'TD') || closestTag(range.startContainer, 'TH')) {
+  const cell = closestTag(range.startContainer, 'TD') ?? closestTag(range.startContainer, 'TH');
+  if (cell || closestTag(range.startContainer, 'PRE')) {
     event.preventDefault();
     insertLineBreak();
     scheduleEmit();
@@ -741,9 +817,38 @@ function handleEnter(event: KeyboardEvent) {
     handleEnterInList(event, range, li);
     return;
   }
-  const leaf = leafAt(range.startContainer);
-  if (!leaf || leaf.tagName === 'BLOCKQUOTE' || !leaf.contains(range.endContainer)) return;
+  if (!range.collapsed) {
+    range.deleteContents();
+    range.collapse(true);
+  }
+  const wrap = closestWrap(range.startContainer);
+  const leaf = leafAt(range.startContainer) ?? ensureLeaf();
+  if (!wrap || !leaf) return;
   event.preventDefault();
+
+  if (leaf.tagName === 'BLOCKQUOTE') {
+    const para = document.createElement('p');
+    para.innerHTML = '<br>';
+    leaf.after(para);
+    dirtyBlocks.add(wrap);
+    placeCaret(para, 0);
+    scheduleEmit();
+    return;
+  }
+
+  // 空标题回车：就地退成普通段落，而不是在上面留一个空标题
+  if (/^H[1-6]$/.test(leaf.tagName) && !(leaf.textContent || '').replace(/\u200b/g, '').trim()) {
+    const para = document.createElement('p');
+    while (leaf.firstChild) para.appendChild(leaf.firstChild);
+    if (!para.textContent) para.innerHTML = '<br>';
+    leaf.replaceWith(para);
+    wrap.dataset.kind = 'p';
+    dirtyBlocks.add(wrap);
+    placeCaret(para, 0);
+    emitNow();
+    return;
+  }
+
   const tail = range.cloneRange();
   tail.selectNodeContents(leaf);
   tail.setStart(range.endContainer, range.endOffset);
@@ -752,8 +857,7 @@ function handleEnter(event: KeyboardEvent) {
   para.appendChild(fragment);
   if (!para.textContent && !para.querySelector('img')) para.innerHTML = '<br>';
 
-  const wrap = closestWrap(leaf);
-  if (wrap && leaf.parentElement === wrap) {
+  if (leaf.parentElement === wrap) {
     // 顶层段落/标题：分裂成独立的一个块（块外壳与源码块保持一一对应，转列表才不会吞掉前面的内容）
     const fresh = document.createElement('div');
     fresh.className = 'wb-b';
@@ -761,8 +865,11 @@ function handleEnter(event: KeyboardEvent) {
     fresh.appendChild(para);
     meta.set(fresh, {src: '', sep: takeSep(wrap)});
     wrap.after(fresh);
+    dirtyBlocks.add(wrap);
+    dirtyBlocks.add(fresh);
   } else {
     leaf.after(para); // 引用等容器内部：就地新起一段
+    dirtyBlocks.add(wrap);
   }
   placeCaret(para, 0);
   scheduleEmit();
@@ -780,25 +887,144 @@ function moveToTableCell(step: number): boolean {
   return true;
 }
 
+/** 块首退格：空块直接删掉；有内容就并到上一块末尾。上一块是代码/表格/分割线时吞掉按键。 */
+function mergeBlockIntoPrev(wrap: HTMLElement): boolean {
+  const prev = wrap.previousElementSibling as HTMLElement | null;
+  if (!prev) return false;
+  const leaves = mergeLeaves(prev);
+  const target = leaves[leaves.length - 1];
+  if (!target) return false;
+  const caret = (target.textContent || '').replace(/\u200b/g, '').length;
+  const sourceLeaves = mergeLeaves(wrap);
+  if (sourceLeaves.length) {
+    moveContentInto(sourceLeaves[0], target);
+    for (const leaf of sourceLeaves.slice(1)) {
+      if (leaf !== sourceLeaves[0]) {
+        target.appendChild(document.createElement('br'));
+        moveContentInto(leaf, target);
+      }
+    }
+  }
+  wrap.remove();
+  meta.delete(wrap);
+  dirtyBlocks.add(prev);
+  placeCaret(target, caret);
+  emitNow();
+  return true;
+}
+
+/** 块尾 Delete：只并结构简单的下一块；复杂块宁可不动，也不能吞掉它的内容。 */
+function mergeNextIntoBlock(wrap: HTMLElement): boolean {
+  const next = wrap.nextElementSibling as HTMLElement | null;
+  if (!next) return false;
+  const leaves = mergeLeaves(wrap);
+  const target = leaves[leaves.length - 1];
+  const source = mergeLeaves(next)[0];
+  if (!target || !source || source !== next.firstElementChild || next.children.length !== 1) return false;
+  const caret = (target.textContent || '').replace(/\u200b/g, '').length;
+  moveContentInto(source, target);
+  next.remove();
+  meta.delete(next);
+  dirtyBlocks.add(wrap);
+  placeCaret(target, caret);
+  emitNow();
+  return true;
+}
+
+/** 列表项首退格：嵌套项退一级；顶层项变成普通段落，后续列表项保留。 */
+function listItemBackspace(li: HTMLElement): boolean {
+  const list = li.parentElement;
+  const wrap = closestWrap(li);
+  if (!list || !wrap) return false;
+  const parentLi = list.closest('li') as HTMLElement | null;
+  if (parentLi) {
+    parentLi.after(li);
+    if (!list.children.length) list.remove();
+    dirtyBlocks.add(wrap);
+    placeCaret(li, 0);
+    emitNow();
+    return true;
+  }
+
+  const para = document.createElement('p');
+  while (li.firstChild) para.appendChild(li.firstChild);
+  if (list.children.length === 1) {
+    list.replaceWith(para);
+    wrap.dataset.kind = 'p';
+    dirtyBlocks.add(wrap);
+    placeCaret(para, 0);
+    emitNow();
+    return true;
+  }
+  const fresh = makeParagraphBlock();
+  fresh.innerHTML = '';
+  fresh.appendChild(para);
+  meta.set(fresh, {src: '', sep: '\n\n'});
+  const wasFirst = li === list.firstElementChild;
+  li.remove();
+  if (wasFirst) wrap.before(fresh);
+  else wrap.after(fresh);
+  dirtyBlocks.add(wrap);
+  dirtyBlocks.add(fresh);
+  placeCaret(para, 0);
+  emitNow();
+  return true;
+}
+
 function handleBackspace(event: KeyboardEvent): boolean {
   const range = currentRange();
   if (!range || !range.collapsed) return false;
-  const wrap = closestWrap(range.startContainer);
+  const cell = closestTag(range.startContainer, 'TD') ?? closestTag(range.startContainer, 'TH');
+  if (cell) {
+    // 单元格开头不能再退：否则会删单元格、并排或整张表
+    if (atBoundary(cell, range.startContainer, range.startOffset, 'start')) event.preventDefault();
+    return false;
+  }
+  const li = closestTag(range.startContainer, 'LI');
+  if (li && atBoundary(li, range.startContainer, range.startOffset, 'start')) {
+    event.preventDefault();
+    return listItemBackspace(li);
+  }
+  const leaf = leafAt(range.startContainer);
+  if (!leaf || leaf.tagName === 'BLOCKQUOTE' || !atBoundary(leaf, range.startContainer, range.startOffset, 'start')) return false;
+  const wrap = closestWrap(leaf);
   if (!wrap) return false;
-  const text = (wrap.textContent || '').replace(/\u200b/g, '').trim();
-  if (text || wrap.querySelector('img, hr, table, pre')) return false;
-  const probe = document.createRange();
-  probe.selectNodeContents(wrap);
-  probe.setEnd(range.startContainer, range.startOffset);
-  if (probe.toString().length > 0) return false;
-  const prev = wrap.previousElementSibling as HTMLElement | null;
-  if (!prev) return false;
+  // 代码块/表格是整体块：退格到头时只拦住，不把里面的内容拆出来并到别的块
+  if (leaf.tagName === 'PRE' || leaf.closest('.wb-fence, table, .md-table-wrap')) {
+    event.preventDefault();
+    return true;
+  }
+
+  if (/^H[1-6]$/.test(leaf.tagName)) {
+    // 标题开头退格：先退成普通段落，下一次才跨块合并
+    event.preventDefault();
+    const para = document.createElement('p');
+    while (leaf.firstChild) para.appendChild(leaf.firstChild);
+    leaf.replaceWith(para);
+    wrap.dataset.kind = 'p';
+    dirtyBlocks.add(wrap);
+    placeCaret(para, 0);
+    emitNow();
+    return true;
+  }
   event.preventDefault();
-  wrap.remove();
-  meta.delete(wrap);
-  placeCaretAtEnd(prev);
-  emitNow();
-  return true;
+  return mergeBlockIntoPrev(wrap);
+}
+
+function handleDelete(event: KeyboardEvent): boolean {
+  const range = currentRange();
+  if (!range || !range.collapsed) return false;
+  const cell = closestTag(range.startContainer, 'TD') ?? closestTag(range.startContainer, 'TH');
+  if (cell) {
+    if (atBoundary(cell, range.startContainer, range.startOffset, 'end')) event.preventDefault();
+    return false;
+  }
+  const leaf = leafAt(range.startContainer);
+  if (!leaf || !/^(P|H[1-6])$/.test(leaf.tagName) || !atBoundary(leaf, range.startContainer, range.startOffset, 'end')) return false;
+  const wrap = closestWrap(leaf);
+  if (!wrap) return false;
+  event.preventDefault();
+  return mergeNextIntoBlock(wrap);
 }
 
 function indentListItem(): boolean {
@@ -864,6 +1090,10 @@ function onKeydown(event: KeyboardEvent) {
   }
   if (event.key === 'Backspace') {
     if (!handleInlineBackspace(event)) handleBackspace(event);
+    return;
+  }
+  if (event.key === 'Delete') {
+    handleDelete(event);
     return;
   }
   if (event.key === 'Tab') {
