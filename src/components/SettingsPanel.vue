@@ -213,22 +213,23 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick));
 .setting-kbd {
   border: 1px solid var(--line);
   background: var(--canvas);
-  border-radius: 5px;
-  padding: 3px 7px;
-  font-size: 11px;
+  border-radius: 6px;
+  padding: 4px 9px;
+  font-size: var(--fs-sm);
   color: var(--muted)
 }
 
 .privacy-block {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 14px 16px;
+  gap: 10px;
+  padding: 16px 18px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface);
-  color: #67a07e;
-  font-size: 11px
+  color: #4f8a68;
+  font-size: var(--fs-md);
+  line-height: 1.6
 }
 
 .settings-content .about-card {
@@ -248,16 +249,16 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick));
 }
 
 .lang-trigger {
-  height: 26px;
+  height: 32px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 8px;
+  gap: 7px;
+  padding: 0 10px;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
-  font-size: 9px;
+  font-size: var(--fs-sm);
   cursor: pointer
 }
 
@@ -295,15 +296,15 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick));
 .lang-menu button {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   width: 100%;
-  height: 28px;
-  padding: 0 8px;
+  height: 34px;
+  padding: 0 10px;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--ink);
-  font-size: 9px;
+  font-size: var(--fs-sm);
   cursor: pointer;
   text-align: left
 }
@@ -322,7 +323,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick));
 
 .lang-menu small {
   margin-left: auto;
-  font-size: 8px;
+  font-size: var(--fs-xs);
   color: var(--muted);
   white-space: nowrap
 }
