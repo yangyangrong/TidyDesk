@@ -65,6 +65,14 @@ function inline(text: string): string {
         return lead + stash(`<code class="md-code">${esc(trimmed)}</code>`);
     });
 
+    // 1.5) 行内公式与脚注引用先抽走，避免后面的转义/链接规则拆坏它们
+    working = working.replace(/(^|[^\\$])\$([^$\n]+)\$(?!\$)/g, (_m, lead: string, expr: string) =>
+        lead + stash(`<span class="md-math-inline" data-math="${esc(expr)}">${esc(expr)}</span>`),
+    );
+    working = working.replace(/\[\^([^\]]+)\]/g, (_m, id: string) =>
+        stash(`<sup class="md-fn-ref" data-fn="${esc(id)}">[^${esc(id)}]</sup>`),
+    );
+
     // 2) 反斜杠转义
     working = working.replace(/\\([\\`*_{}[\]()#+\-.!>~|=])/g, (_m, ch: string) => stash(esc(ch)));
 
@@ -250,6 +258,10 @@ function highlight(code: string, lang: string): string {
 /* ============================ 块级解析 ============================ */
 
 const RE_FENCE = /^\s{0,3}(`{3,}|~{3,})\s*([^\s`]*)/;
+/** 块公式：可单行 `$$ x $$`，也可独立开合两行。 */
+const RE_MATH = /^\s{0,3}\$\$\s*(.*)$/;
+const RE_MATH_CLOSE = /^\s{0,3}\$\$\s*$/;
+const RE_FN_DEF = /^\s{0,3}\[\^([^\]]+)\]:\s*(.*)$/;
 const RE_HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
 const RE_HR = /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/;
 const RE_QUOTE = /^\s{0,3}>\s?/;
@@ -286,7 +298,7 @@ function splitRow(line: string): string[] {
 
 function isBlockStart(line: string, next: string | undefined): boolean {
     if (!line.trim()) return true;
-    if (RE_FENCE.test(line) || RE_HEADING.test(line) || RE_HR.test(line) || RE_QUOTE.test(line)) return true;
+    if (RE_FENCE.test(line) || RE_MATH.test(line) || RE_FN_DEF.test(line) || RE_HEADING.test(line) || RE_HR.test(line) || RE_QUOTE.test(line)) return true;
     if (RE_LIST.test(line)) return true;
     if (line.includes('|') && next !== undefined && RE_TABLE_SEP.test(next) && next.includes('-')) return true;
     return false;
@@ -346,7 +358,9 @@ function parseList(lines: string[], start: number): {html: string; next: number}
     return {html: `<${tag}>${body}</${tag}>`, next: i};
 }
 
-function renderBlocks(lines: string[], outline: OutlineItem[]): string {
+interface FootnoteDef { id: string; text: string }
+
+function renderBlocks(lines: string[], outline: OutlineItem[], footnotes: FootnoteDef[] = []): string {
     const out: string[] = [];
     let i = 0;
     let headingIndex = 0;
@@ -356,6 +370,37 @@ function renderBlocks(lines: string[], outline: OutlineItem[]): string {
         const next = lines[i + 1];
 
         if (!line.trim()) {
+            i += 1;
+            continue;
+        }
+
+        // 块公式
+        const math = line.match(RE_MATH);
+        if (math) {
+            let expr = '';
+            let cursor = i + 1;
+            const oneLine = math[1].match(/^(.*?)\$\$\s*$/);
+            if (oneLine) {
+                expr = oneLine[1];
+            } else {
+                expr = math[1];
+                const body: string[] = [];
+                while (cursor < lines.length && !RE_MATH_CLOSE.test(lines[cursor])) {
+                    body.push(lines[cursor]);
+                    cursor += 1;
+                }
+                expr = expr ? [expr, ...body].join('\n') : body.join('\n');
+                cursor = Math.min(cursor + 1, lines.length);
+            }
+            out.push(`<div class="md-math-block" data-math="${esc(expr)}">${esc(expr)}</div>`);
+            i = cursor;
+            continue;
+        }
+
+        // 脚注定义：正文里不占位，统一沉到文末的脚注区
+        const fnDef = line.match(RE_FN_DEF);
+        if (fnDef) {
+            footnotes.push({id: fnDef[1], text: fnDef[2]});
             i += 1;
             continue;
         }
@@ -410,7 +455,7 @@ function renderBlocks(lines: string[], outline: OutlineItem[]): string {
                 body.push(lines[cursor].replace(RE_QUOTE, ''));
                 cursor += 1;
             }
-            out.push(`<blockquote class="md-quote">${renderBlocks(body, [])}</blockquote>`);
+            out.push(`<blockquote class="md-quote">${renderBlocks(body, [], footnotes)}</blockquote>`);
             i = cursor;
             continue;
         }
@@ -515,8 +560,19 @@ export function splitTopBlocks(source: string): SplitResult {
         const from = i;
         let to = i;
 
-        const fence = lines[i].match(RE_FENCE);
-        if (fence) {
+        let fence: RegExpMatchArray | null = null;
+        const math = lines[i].match(RE_MATH);
+        if (math) {
+            if (/\$\$\s*$/.test(math[1])) {
+                to = i;
+            } else {
+                let cursor = i + 1;
+                while (cursor < lines.length && !RE_MATH_CLOSE.test(lines[cursor])) cursor += 1;
+                to = Math.min(cursor, lines.length - 1);
+            }
+        } else if (RE_FN_DEF.test(lines[i])) {
+            to = i;
+        } else if (fence = lines[i].match(RE_FENCE)) {
             const marker = fence[1];
             let cursor = i + 1;
             while (cursor < lines.length) {
@@ -578,8 +634,16 @@ export function splitTopBlocks(source: string): SplitResult {
 export function renderMarkdown(source: string): RenderResult {
     const normalized = source.replace(/\r\n?/g, '\n');
     const outline: OutlineItem[] = [];
-    const html = renderBlocks(normalized.split('\n'), outline);
-    return {html, outline};
+    const footnotes: FootnoteDef[] = [];
+    const body = renderBlocks(normalized.split('\n'), outline, footnotes);
+    const tail = footnotes.length
+        ? `<section class="md-footnotes">` +
+          footnotes
+              .map(fn => `<div class="md-fn-item" data-fn="${esc(fn.id)}"><span class="md-fn-label">[^${esc(fn.id)}]:</span> ${inline(fn.text)}</div>`)
+              .join('') +
+          `</section>`
+        : '';
+    return {html: body + tail, outline};
 }
 
 export interface DocStats {

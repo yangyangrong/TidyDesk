@@ -10,6 +10,7 @@
 import {nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import {emptyDocBlocks, joinBlocks, renderBlockElement, serializeBlockEl, splitTopBlocks} from '../services/wysiwyg';
 import {mermaidThemeKey, renderMermaidDiagram} from '../services/mermaid';
+import {renderMath} from '../services/katex';
 
 export interface FormatState {
   heading: number;
@@ -69,6 +70,7 @@ let composing = false;
 let linkAnchor: HTMLAnchorElement | null = null;
 let emitTimer: ReturnType<typeof setTimeout> | undefined;
 let mermaidGeneration = 0;
+let mathGeneration = 0;
 let themeObserver: MutationObserver | null = null;
 
 /* ============================ 渲染 / 回收 ============================ */
@@ -96,6 +98,7 @@ function render(text: string) {
   void resolveImages();
   emitOutline();
   void refreshMermaid();
+  void refreshMath();
 }
 
 /** 提示文案：默认那句，允许上层覆盖 */
@@ -210,6 +213,7 @@ function emitNow() {
   emitOutline();
   emitFormat();
   if (host.value?.querySelector('.wb-mermaid')) void refreshMermaid();
+  if (host.value?.querySelector('.wb-math')) void refreshMath();
 }
 
 function scheduleEmit() {
@@ -660,6 +664,24 @@ async function onPaste(event: ClipboardEvent) {
 function onClick(event: MouseEvent) {
   const target = event.target as HTMLElement | null;
   if (!target) return;
+
+  const mathToggle = target.closest<HTMLElement>('.wb-math-toggle');
+  if (mathToggle && insideHost(mathToggle)) {
+    event.preventDefault();
+    const fence = mathToggle.closest<HTMLElement>('.wb-math');
+    if (!fence) return;
+    mathGeneration += 1;
+    const toSource = fence.dataset.view !== 'source';
+    fence.dataset.view = toSource ? 'source' : 'preview';
+    mathToggle.textContent = toSource ? '预览' : '源码';
+    if (toSource) {
+      const pre = fence.querySelector<HTMLElement>('pre.wb-math-source');
+      if (pre) placeCaretAtEnd(pre);
+    } else {
+      void refreshMath();
+    }
+    return;
+  }
 
   const mermaidToggle = target.closest<HTMLElement>('.wb-mermaid-toggle');
   if (mermaidToggle && insideHost(mermaidToggle)) {
@@ -1675,6 +1697,31 @@ async function refreshMermaid() {
   }
 }
 
+/** 块公式预览：源码一直留在 pre 里，渲染只替换展示区，不影响序列化。 */
+async function refreshMath() {
+  const el = host.value;
+  if (!el) return;
+  const fences = Array.from(el.querySelectorAll<HTMLElement>('.wb-fence.wb-math'));
+  if (!fences.length) return;
+  const generation = ++mathGeneration;
+
+  for (const fence of fences) {
+    const pre = fence.querySelector<HTMLElement>('pre.wb-math-source');
+    const holder = fence.querySelector<HTMLElement>('.wb-math-preview');
+    if (!pre || !holder) continue;
+    const code = (pre.textContent || '').replace(/\u200b/g, '');
+    if (holder.dataset.code === code) continue;
+    const html = await renderMath(code, true);
+    if (generation !== mathGeneration || !holder.isConnected) continue;
+    rendering = true;
+    holder.innerHTML = html;
+    holder.dataset.code = code;
+    if (fence.dataset.view !== 'source') fence.dataset.view = 'preview';
+    observer?.takeRecords();
+    rendering = false;
+  }
+}
+
 /* ============================ 状态回报（工具栏 / 状态栏） ============================ */
 
 let lastFormat = '';
@@ -1945,7 +1992,9 @@ onBeforeUnmount(() => {
 }
 
 .wb-host :deep(.wb-mermaid[data-view='preview'] .wb-mermaid-source),
-.wb-host :deep(.wb-mermaid[data-view='source'] .wb-mermaid-preview) {
+.wb-host :deep(.wb-mermaid[data-view='source'] .wb-mermaid-preview),
+.wb-host :deep(.wb-math[data-view='preview'] .wb-math-source),
+.wb-host :deep(.wb-math[data-view='source'] .wb-math-preview) {
   display: none;
 }
 
@@ -1981,6 +2030,75 @@ onBeforeUnmount(() => {
   text-align: left;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+/* ---------- 块公式 ---------- */
+.wb-host :deep(.wb-math-preview) {
+  padding: 16px 12px;
+  overflow-x: auto;
+  text-align: center;
+  background: var(--surface);
+  user-select: none;
+}
+
+.wb-host :deep(.wb-math-loading) {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.wb-host :deep(.wb-math .katex-display) {
+  margin: 0;
+}
+
+.wb-host :deep(.wb-math-toggle) {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--canvas);
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.wb-host :deep(.wb-math-toggle:hover) {
+  color: var(--ink);
+}
+
+.wb-host :deep(.md-math-error) {
+  color: #d13438;
+  font-size: 12px;
+}
+
+.wb-host :deep(.md-math-inline) {
+  padding: 0 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--brand) 8%, transparent);
+  color: var(--ink);
+  font-family: 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
+  font-size: .92em;
+}
+
+.wb-host :deep(.md-fn-ref) {
+  color: var(--brand);
+  font-size: .82em;
+  user-select: none;
+}
+
+/* ---------- 脚注定义块 ---------- */
+.wb-host :deep(.wb-fn-def) {
+  padding: 6px 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.wb-host :deep(.wb-fn-label) {
+  margin-right: 6px;
+  color: var(--muted-foreground);
+  font-family: 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
+  user-select: none;
+}
+
+.wb-host :deep(.wb-fn-text) {
+  color: var(--ink);
 }
 
 /* ---------- 行内标记：光标进入格式时露出 ** / * / ` / ~~ ---------- */

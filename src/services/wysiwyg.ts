@@ -19,6 +19,8 @@ export interface BuiltBlock {
 }
 
 const RE_FENCE_LINE = /^\s{0,3}(`{3,}|~{3,})\s*([^\s`]*)/;
+const RE_MATH_LINE = /^\s{0,3}\$\$\s*(.*)$/;
+const RE_FN_LINE = /^\s{0,3}\[\^([^\]]+)\]:\s*(.*)$/;
 const BLOCK_TAGS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'LI', 'PRE', 'BLOCKQUOTE', 'TABLE', 'HR']);
 
 /* ============================ HTML 转义 ============================ */
@@ -55,6 +57,43 @@ export function buildBlock(src: string): BuiltBlock {
     if (!src.trim()) return {html: '<p><br></p>', kind: 'p'};
 
     const first = src.split('\n')[0];
+
+    const math = first.match(RE_MATH_LINE);
+    if (math) {
+        const lines = src.replace(/\r\n?/g, '\n').split('\n');
+        let expr: string;
+        if (/\$\$\s*$/.test(math[1])) {
+            expr = math[1].replace(/\$\$\s*$/, '');
+        } else {
+            let body = lines.slice(1);
+            if (body.length && /^\s{0,3}\$\$\s*$/.test(body[body.length - 1])) body = body.slice(0, -1);
+            expr = [math[1], ...body].join('\n');
+        }
+        return {
+            kind: 'math',
+            html:
+                `<div class="wb-fence wb-math" data-lang="math" data-view="preview">` +
+                `<div class="wb-fence-bar" contenteditable="false"><span>公式</span>` +
+                `<button type="button" class="wb-math-toggle" contenteditable="false">源码</button></div>` +
+                `<pre class="wb-code wb-math-source" spellcheck="false">${codeToHtml(expr)}</pre>` +
+                `<div class="wb-math-preview" contenteditable="false"><span class="wb-math-loading">正在渲染公式…</span></div>` +
+                `</div>`,
+        };
+    }
+
+    const fn = first.match(RE_FN_LINE);
+    if (fn) {
+        const rest = [fn[2], ...src.split('\n').slice(1)].join('\n');
+        const inner = renderMarkdown(rest).html.replace(/^<p>/, '').replace(/<\/p>$/, '');
+        return {
+            kind: 'fn',
+            html:
+                `<div class="wb-fn-def" data-fn="${escHtml(fn[1])}">` +
+                `<span class="wb-fn-label" contenteditable="false">[^${escHtml(fn[1])}]:</span> ` +
+                `<span class="wb-fn-text">${inner}</span></div>`,
+        };
+    }
+
     if (RE_FENCE_LINE.test(first)) {
         const {lang, code} = fenceParts(src);
         if (lang.toLowerCase() === 'mermaid') {
@@ -115,6 +154,10 @@ export function renderBlockElement(src: string): HTMLElement {
     wrap.querySelectorAll<HTMLElement>('strong, em, code, del, mark').forEach(el => {
         el.dataset.md = INLINE_MARK[el.tagName] || '';
     });
+    // 公式由源码属性驱动，正文里不直接编辑渲染出来的节点
+    wrap.querySelectorAll<HTMLElement>('.md-math-inline, .md-fn-ref').forEach(el => {
+        el.contentEditable = 'false';
+    });
     convertTaskLabels(wrap);
     return wrap;
 }
@@ -167,6 +210,9 @@ function inlineNode(node: Node): string {
     // 空文档提示是编辑器自己插的展示节点，绝不能进 Markdown
     if (el.classList.contains('wb-ghost')) return '';
     if (el.classList.contains('wb-check') || el.classList.contains('wb-fence-bar')) return '';
+    // 行内公式与脚注引用在渲染态是带 data 的节点，必须按原文标记写回，否则会丢 $ 或被转义
+    if (el.classList.contains('md-math-inline')) return `$${el.dataset.math || (el.textContent || '').replace(/\u200b/g, '')}$`;
+    if (el.classList.contains('md-fn-ref')) return `[^${el.dataset.fn || ''}]`;
     if (tag === 'INPUT') return '';
     if (tag === 'BR') return '  \n';
     if (tag === 'STRONG' || tag === 'B') return `**${inlineOf(el)}**`;
@@ -309,6 +355,15 @@ function serializeNode(node: Node): string | null {
     if (node.nodeType !== 1) return null;
     const el = node as HTMLElement;
 
+    if (el.classList.contains('wb-math')) {
+        const pre = el.querySelector('pre');
+        const code = preTextOf(pre).replace(/\u00a0/g, ' ').replace(/\u200b/g, '').replace(/\n+$/, '');
+        return code.includes('\n') ? `$$\n${code}\n$$` : `$$${code}$$`;
+    }
+    if (el.classList.contains('wb-fn-def')) {
+        const text = el.querySelector('.wb-fn-text') || el;
+        return `[^${el.dataset.fn || ''}]: ${inlineOf(text).trim()}`;
+    }
     if (el.classList.contains('wb-fence')) return serializeFence(el);
     if (el.classList.contains('wb-raw')) return el.dataset.raw || '';
     if (el.classList.contains('md-table-wrap') || el.classList.contains('wb-table')) return serializeTable(el);

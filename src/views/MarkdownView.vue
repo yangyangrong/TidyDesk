@@ -31,6 +31,7 @@ import {
 } from 'lucide-vue-next';
 import {countStats, type OutlineItem, renderMarkdown} from '../services/markdown';
 import {mermaidThemeKey, renderMermaidDiagram} from '../services/mermaid';
+import {renderMath} from '../services/katex';
 import MarkdownWysiwyg, {type FormatState} from '../components/MarkdownWysiwyg.vue';
 
 interface MarkdownDoc {
@@ -110,6 +111,7 @@ watch(rendered, value => {
   void nextTick(() => {
     void resolveImages();
     void resolveMermaid();
+    void resolveMath();
   });
 });
 
@@ -204,6 +206,43 @@ async function rerenderMermaid() {
     holder.dataset.theme = mermaidThemeKey();
     holder.innerHTML = html;
   }
+}
+
+let mathGeneration = 0;
+
+/** 源码预览里的块公式与行内公式：占位节点换成 KaTeX 输出，源码文件不动。 */
+async function resolveMath() {
+  const root = previewEl.value;
+  if (!root) return;
+  const blocks = Array.from(root.querySelectorAll<HTMLElement>('.md-math-block[data-math]'));
+  const inlines = Array.from(root.querySelectorAll<HTMLElement>('.md-math-inline[data-math]'));
+  if (!blocks.length && !inlines.length) return;
+  const generation = ++mathGeneration;
+
+  for (const node of blocks) {
+    if (node.dataset.mathDone === '1') continue;
+    node.dataset.mathDone = '1';
+    const html = await renderMath(node.dataset.math || '', true);
+    if (generation !== mathGeneration || !node.isConnected) continue;
+    node.innerHTML = html;
+  }
+  for (const node of inlines) {
+    if (node.dataset.mathDone === '1') continue;
+    node.dataset.mathDone = '1';
+    const html = await renderMath(node.dataset.math || '', false);
+    if (generation !== mathGeneration || !node.isConnected) continue;
+    node.innerHTML = html;
+  }
+}
+
+/** 点脚注引用跳到文末定义。 */
+function onPreviewClick(event: MouseEvent) {
+  const target = event.target as HTMLElement | null;
+  const ref = target?.closest<HTMLElement>('.md-fn-ref');
+  if (!ref || !previewEl.value) return;
+  const id = ref.dataset.fn || '';
+  const item = Array.from(previewEl.value.querySelectorAll<HTMLElement>('.md-fn-item')).find(node => node.dataset.fn === id);
+  item?.scrollIntoView({behavior: 'smooth', block: 'center'});
 }
 
 /* ============================ 打开 / 保存 ============================ */
@@ -795,7 +834,7 @@ onBeforeUnmount(() => {
               <span class="md-preview-note">{{ stats.words }} 字</span>
             </div>
             <div ref="previewEl" class="md-preview" @scroll="onPreviewScroll">
-              <article v-if="rendered.html" class="md-doc" v-html="rendered.html"></article>
+              <article v-if="rendered.html" class="md-doc" v-html="rendered.html" @click="onPreviewClick"></article>
               <div v-else class="md-empty">
                 <div class="md-empty-art"><PenLine :size="18"/></div>
                 <b>左侧源码，右侧实时渲染</b>
