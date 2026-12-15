@@ -3510,3 +3510,80 @@ html[data-theme=dark] .md-doc .tok-num { color: #f0a76a; }
     min-height: 34px;
     background: repeating-linear-gradient(45deg, transparent, transparent 6px, color-mix(in srgb, var(--line) 60%, transparent) 6px, color-mix(in srgb, var(--line) 60%, transparent) 7px);
 }
+
+/* ==========================================================================
+   PDF / 打印：导出时把已渲染好的 .md-print-root 挂到 body，打印时只显示它
+   ========================================================================== */
+
+.md-print-root {
+    position: fixed;
+    left: -12000px;
+    top: 0;
+    width: 820px;
+    pointer-events: none;
+}
+
+@media print {
+    @page { size: A4; margin: 18mm; }
+
+    html, body {
+        min-width: 0 !important;
+        min-height: 0 !important;
+        width: auto !important;
+        height: auto !important;
+        background: #fff !important;
+    }
+
+    body > *:not(.md-print-root) { display: none !important; }
+
+    .md-print-root {
+        display: block !important;
+        position: static !important;
+        left: auto !important;
+        top: auto !important;
+        width: auto !important;
+        pointer-events: auto !important;
+        /* 任何文档主题打印到纸面都按浅色调，避免白纸白字 */
+        --ink: #222;
+        --muted: #555;
+        --line: #ccc;
+        --surface: #fff;
+        --canvas: #fff;
+        --brand: #333;
+        --soft: #f4f4f4;
+        --warm: transparent;
+        color: var(--ink);
+        background: #fff;
+    }
+
+    .md-print-root .md-doc {
+        max-width: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        font-size: 11pt;
+    }
+
+    .md-print-root .md-doc .md-fence-bar,
+    .md-print-root .md-doc .md-mermaid-toggle,
+    .md-print-root .md-doc .md-math-toggle {
+        display: none !important;
+    }
+
+    .md-print-root .md-doc .md-fence,
+    .md-print-root .md-doc .md-mermaid,
+    .md-print-root .md-doc .md-table-wrap,
+    .md-print-root .md-doc .md-math-block {
+        break-inside: avoid;
+    }
+
+    .md-print-root .md-doc a {
+        color: inherit !important;
+        text-decoration: none !important;
+        border: 0 !important;
+    }
+
+    .md-print-root .md-doc pre {
+        white-space: pre-wrap !important;
+        word-break: break-word !important;
+    }
+}

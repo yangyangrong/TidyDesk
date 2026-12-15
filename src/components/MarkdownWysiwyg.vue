@@ -11,6 +11,7 @@ import {nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import {emptyDocBlocks, joinBlocks, renderBlockElement, serializeBlockEl, splitTopBlocks} from '../services/wysiwyg';
 import {mermaidThemeKey, renderMermaidDiagram} from '../services/mermaid';
 import {renderMath} from '../services/katex';
+import {syncMdThemeAttrs} from '../services/mdTheme';
 
 export interface FormatState {
   heading: number;
@@ -1817,9 +1818,14 @@ onMounted(() => {
     observer.observe(host.value, {childList: true, subtree: true, characterData: true});
   }
   themeObserver = new MutationObserver(() => {
+    syncMdThemeAttrs();
     if (host.value?.querySelector('.wb-mermaid')) void refreshMermaid();
+    if (host.value?.querySelector('.wb-math')) void refreshMath();
   });
-  themeObserver.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+  themeObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-theme', 'data-md-theme', 'data-md-dark'],
+  });
 });
 
 onBeforeUnmount(() => {

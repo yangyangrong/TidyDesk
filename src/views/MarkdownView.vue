@@ -9,7 +9,9 @@ import {
   ChevronDown,
   ChevronRight,
   Code2,
+  Download,
   Eye,
+  FileCode2,
   FilePlus2,
   Focus,
   FolderOpen,
@@ -22,7 +24,9 @@ import {
   ListChecks,
   ListOrdered,
   Minus,
+  Palette,
   PenLine,
+  Printer,
   Quote,
   Save,
   SquareCode,
@@ -32,6 +36,14 @@ import {
 import {countStats, type OutlineItem, renderMarkdown} from '../services/markdown';
 import {mermaidThemeKey, renderMermaidDiagram} from '../services/mermaid';
 import {renderMath} from '../services/katex';
+import {
+  applyMdTheme,
+  currentMdThemeId,
+  type MdThemeId,
+  mdThemes,
+  saveMdThemeId,
+  syncMdThemeAttrs
+} from '../services/mdTheme';
 import MarkdownWysiwyg, {type FormatState} from '../components/MarkdownWysiwyg.vue';
 
 interface MarkdownDoc {
@@ -79,6 +91,7 @@ const isTauri = computed(() => typeof window !== 'undefined' && '__TAURI_INTERNA
 /** 默认进「所见即所得」：不显示 `#`/`-`/`**`，格式靠工具栏与快捷键 */
 const mode = ref<'wysiwyg' | 'source'>('wysiwyg');
 const focus = ref(false);
+const mdTheme = ref<MdThemeId>(currentMdThemeId());
 const wys = ref<InstanceType<typeof MarkdownWysiwyg> | null>(null);
 const editorEl = ref<HTMLTextAreaElement | null>(null);
 const previewEl = ref<HTMLElement | null>(null);
@@ -544,7 +557,10 @@ function toggleMenu() {
 function closeMenu(event: MouseEvent) {
   const target = event.target as HTMLElement | null;
   if (target?.closest('.md-format')) return;
+  if (target?.closest('.md-pick')) return;
   menuOpen.value = false;
+  themeMenuOpen.value = false;
+  exportMenuOpen.value = false;
 }
 
 const headingOptions = [
@@ -629,6 +645,92 @@ function onPreviewScroll() {
   ta.scrollTop = (ta.scrollHeight - ta.clientHeight) * ratio;
 }
 
+/* ============================ 文档主题 ============================ */
+
+const themeMenuOpen = ref(false);
+const exportMenuOpen = ref(false);
+
+function chooseTheme(id: MdThemeId) {
+  mdTheme.value = id;
+  saveMdThemeId(id);
+  themeMenuOpen.value = false;
+  const theme = mdThemes.find(t => t.id === id);
+  flash(`文档主题：${theme?.label || id}`);
+}
+
+const themeLabel = computed(() => mdThemes.find(t => t.id === mdTheme.value)?.label || '主题');
+
+/* ============================ 导出 ============================ */
+
+function baseName(): string {
+  return (fileName.value || '未命名').replace(/\.(md|markdown|mdx|txt)$/i, '') || '未命名';
+}
+
+function exportDefaultPath(ext: string): string {
+  const dir = dirOf(filePath.value);
+  const sep = filePath.value.includes('\\') ? '\\' : '/';
+  return `${dir ? dir + sep : ''}${baseName()}.${ext}`;
+}
+
+function downloadText(text: string, name: string, mime: string) {
+  const url = URL.createObjectURL(new Blob([text], {type: mime}));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+/** 导出单文件 HTML：图片转 data URL、Mermaid 转 SVG、公式字体内嵌。 */
+async function exportHtml() {
+  flushEditor();
+  exportMenuOpen.value = false;
+  busy.value = true;
+  try {
+    const mod = await import('../services/markdownExport');
+    const root = await mod.prepareExportDoc(content.value, resolveImage);
+    const html = await mod.buildStandaloneHtml(root, baseName(), mdTheme.value);
+    if (!isTauri.value) {
+      downloadText(html, `${baseName()}.html`, 'text/html;charset=utf-8');
+      flash('已下载 HTML（浏览器模式）');
+      return;
+    }
+    const target = await saveDialog({
+      title: '导出 HTML',
+      defaultPath: exportDefaultPath('html'),
+      filters: [{name: 'HTML 网页', extensions: ['html', 'htm']}],
+    });
+    if (!target) return;
+    await invoke('save_markdown', {path: target, content: html});
+    flash(`已导出 ${target}`);
+  } catch (e) {
+    flash('导出失败：' + String(e), 8000);
+  } finally {
+    busy.value = false;
+  }
+}
+
+/** PDF：走系统打印对话框，在打印目标里选「另存为 PDF」即可。 */
+async function exportPdf() {
+  flushEditor();
+  exportMenuOpen.value = false;
+  try {
+    const mod = await import('../services/markdownExport');
+    // 纸面打印统一用亮色图表，避免暗色主题的线条在白纸上消失
+    const root = await mod.prepareExportDoc(content.value, resolveImage, {lightMermaid: true});
+    const holder = mod.mountPrintRoot(root);
+    const cleanup = () => {
+      holder.remove();
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    setTimeout(cleanup, 120000);
+    window.print();
+  } catch (e) {
+    flash('准备打印失败：' + String(e), 8000);
+  }
+}
+
 /* ============================ 杂项 ============================ */
 
 function fmtBytes(bytes: number): string {
@@ -649,9 +751,17 @@ function onCommand(name: 'save' | 'save-as' | 'open' | 'new' | 'focus') {
 /** 窗口级快捷键：焦点不在正文里（点过大纲、点过工具栏）也能 ⌘S 保存 */
 function onWindowKeydown(event: KeyboardEvent) {
   if (event.isComposing) return;
-  if (event.key === 'Escape' && focus.value) {
-    focus.value = false;
-    return;
+  if (event.key === 'Escape') {
+    if (focus.value) {
+      focus.value = false;
+      return;
+    }
+    if (menuOpen.value || themeMenuOpen.value || exportMenuOpen.value) {
+      menuOpen.value = false;
+      themeMenuOpen.value = false;
+      exportMenuOpen.value = false;
+      return;
+    }
   }
   const mod = event.metaKey || event.ctrlKey;
   if (!mod || event.defaultPrevented || event.altKey) return;
@@ -682,10 +792,18 @@ onMounted(() => {
   if (mode.value === 'source') renderSource.value = content.value;
   document.addEventListener('click', closeMenu);
   window.addEventListener('keydown', onWindowKeydown);
+  applyMdTheme(mdTheme.value);
   themeObserver = new MutationObserver(() => {
-    if (mode.value === 'source') void rerenderMermaid();
+    syncMdThemeAttrs();
+    if (mode.value === 'source') {
+      void rerenderMermaid();
+      void resolveMath();
+    }
   });
-  themeObserver.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+  themeObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-theme', 'data-md-theme', 'data-md-dark'],
+  });
 });
 
 onBeforeUnmount(() => {
@@ -725,6 +843,43 @@ onBeforeUnmount(() => {
         <button class="md-btn" title="另存为（⇧⌘S）" @click="saveAs">
           <ChevronRight :size="15"/>另存为
         </button>
+        <div class="md-pick">
+          <button class="md-btn" :class="{active: themeMenuOpen}" title="文档主题（只影响 Markdown 编辑区）"
+                  @click.stop="themeMenuOpen = !themeMenuOpen; exportMenuOpen = false">
+            <Palette :size="15"/>{{ themeLabel }}
+          </button>
+          <div v-if="themeMenuOpen" class="md-pick-menu">
+            <div class="md-pick-head">文档主题</div>
+            <button
+              v-for="t in mdThemes"
+              :key="t.id"
+              class="md-pick-item"
+              :class="{on: mdTheme === t.id}"
+              @click.stop="chooseTheme(t.id)">
+              <span class="md-sw" :style="{'--sw-bg': t.swatch[0], '--sw-ink': t.swatch[1], '--sw-brand': t.swatch[2]}">
+                <i></i><i></i><i></i>
+              </span>
+              <span class="md-pick-text"><b>{{ t.label }}</b><small>{{ t.hint }}</small></span>
+              <Check v-if="mdTheme === t.id" :size="13" class="md-menu-check"/>
+            </button>
+          </div>
+        </div>
+        <div class="md-pick">
+          <button class="md-btn" :class="{active: exportMenuOpen}" title="导出 HTML / PDF"
+                  @click.stop="exportMenuOpen = !exportMenuOpen; themeMenuOpen = false">
+            <Download :size="15"/>导出
+          </button>
+          <div v-if="exportMenuOpen" class="md-pick-menu md-export-menu">
+            <button class="md-pick-item" @click.stop="exportHtml">
+              <FileCode2 :size="15"/>
+              <span class="md-pick-text"><b>HTML 网页</b><small>单文件，离线可打开</small></span>
+            </button>
+            <button class="md-pick-item" @click.stop="exportPdf">
+              <Printer :size="15"/>
+              <span class="md-pick-text"><b>PDF / 打印</b><small>系统打印，选另存为 PDF</small></span>
+            </button>
+          </div>
+        </div>
         <span class="md-divider"></span>
         <div class="md-seg" role="group" aria-label="编辑模式">
           <button :class="{on: mode === 'wysiwyg'}" title="所见即所得：不显示语法符号" @click="setMode('wysiwyg')">
@@ -1214,6 +1369,112 @@ onBeforeUnmount(() => {
 
 .md-menu-check {
   color: var(--brand);
+}
+
+/* ---------- 文档主题 / 导出下拉 ---------- */
+.md-pick {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.md-pick-menu {
+  position: absolute;
+  top: 34px;
+  right: 0;
+  z-index: 40;
+  min-width: 232px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface);
+  box-shadow: 0 14px 34px rgb(0 0 0 / 16%);
+}
+
+.md-pick-head {
+  padding: 4px 8px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: var(--muted);
+}
+
+.md-pick-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.md-pick-item:hover {
+  background: color-mix(in srgb, var(--brand) 9%, transparent);
+}
+
+.md-pick-item.on {
+  color: var(--brand);
+}
+
+.md-pick-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.md-pick-text b {
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.md-pick-text small {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.md-sw {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--sw-ink) 18%, transparent);
+  border-radius: 5px;
+  background: var(--sw-bg);
+}
+
+.md-sw i {
+  display: block;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--sw-ink);
+  opacity: .6;
+}
+
+.md-sw i:first-child {
+  width: 62%;
+  height: 3px;
+  background: var(--sw-brand);
+  opacity: 1;
+}
+
+.md-sw i:last-child {
+  width: 78%;
+}
+
+.md-export-menu {
+  min-width: 226px;
 }
 
 /* ---------- 源码模式 ---------- */
