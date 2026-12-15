@@ -48,6 +48,7 @@ const emit = defineEmits<{
   format: [state: FormatState];
   'paste-image': [file: File];
   command: [name: 'save' | 'save-as' | 'open' | 'new' | 'focus' | 'find'];
+  scroll: [];
 }>();
 
 const host = ref<HTMLElement | null>(null);
@@ -1368,6 +1369,7 @@ function tableAlign(align: 'left' | 'center' | 'right') {
 
 function onScroll() {
   if (tableTools.value.open && activeCell?.isConnected) positionTableTools(activeCell);
+  emit('scroll');
 }
 
 /** 块首退格：空块直接删掉；有内容就并到上一块末尾。上一块是代码/表格/分割线时吞掉按键。 */
@@ -2476,10 +2478,29 @@ function scrollToHeading(id: string) {
   pane.scrollTo({top: Math.max(0, offset - 12), behavior: 'smooth'});
 }
 
+/** 视口顶部所在的标题 id（大纲高亮 / 模式切换定位用）；没有标题时返回空串 */
+function activeHeadingId(): string {
+  const pane = scrollEl.value;
+  const el = host.value;
+  if (!pane || !el) return '';
+  const heads = Array.from(el.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6'));
+  if (!heads.length) return '';
+  // 滚到底部时直接高亮最后一个标题（末尾小节内容较短时，标题到不了视口顶部）
+  if (pane.scrollHeight > pane.clientHeight + 2 && pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 2) return heads[heads.length - 1].id || '';
+  const top = pane.getBoundingClientRect().top + 24;
+  let active = heads[0].id || '';
+  for (const head of heads) {
+    if (head.getBoundingClientRect().top <= top) active = head.id || active;
+    else break;
+  }
+  return active;
+}
+
 defineExpose({
   flush,
   focusEditor,
   scrollToHeading,
+  activeHeadingId,
   setHeading,
   toggleInline,
   toggleList,

@@ -65,6 +65,8 @@ export interface MdPrefs {
     customThemes: MdThemeDef[];
     /** 源码模式下是否给 textarea 开启拼写检查（默认关，贴近 Typora 写作模式可开） */
     spellcheck?: boolean;
+    /** 正文缩放（只缩放文档排版，不影响周边控件），默认 1 */
+    zoom: number;
 }
 
 /* ============================ 内置主题 ============================ */
@@ -123,15 +125,16 @@ function defaults(): MdPrefs {
         themeId: 'auto',
         fontKey: 'sans',
         fontCustom: '',
-        fontSize: 14,
+        fontSize: 15,
         lineHeight: 1.85,
-        width: 760,
-        paddingX: 30,
+        width: 800,
+        paddingX: 40,
         codeStyle: 'auto',
         autoSaveSec: 1.5,
         ext: {mermaid: true, math: true, footnotes: true, highlight: true},
         customThemes: [],
         spellcheck: false,
+        zoom: 1,
     };
 }
 
@@ -226,6 +229,8 @@ function loadPrefs(): MdPrefs {
             autoSaveSec: clamp(saved.autoSaveSec, 0, 60, base.autoSaveSec),
             ext,
             customThemes,
+            spellcheck: saved.spellcheck === true,
+            zoom: clamp(saved.zoom, 0.8, 1.5, base.zoom),
         };
     } catch {
         return base;
@@ -311,7 +316,7 @@ export function editorCssVars(): Record<string, string> {
         '--warm': base.warm || base.line,
         '--soft': base.soft || `color-mix(in srgb, ${base.brand} 12%, ${base.surface})`,
         '--md-font': editorFontStack(),
-        '--md-font-size': `${mdPrefs.fontSize}px`,
+        '--md-font-size': `${(mdPrefs.fontSize * (mdPrefs.zoom || 1)).toFixed(2)}px`,
         '--md-line-height': String(mdPrefs.lineHeight),
         '--md-width': `${mdPrefs.width}px`,
         '--md-padding-x': `${mdPrefs.paddingX}px`,
