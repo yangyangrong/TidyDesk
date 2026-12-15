@@ -42,6 +42,42 @@ pub struct SavedImage {
     pub bytes: usize,
 }
 
+/// 外部修改检测用的文件指纹：修改时间（毫秒）+ 文件大小，轻量轮询即可。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileStamp {
+    pub modified_ms: u64,
+    pub size: u64,
+    pub modified: String,
+}
+
+#[tauri::command]
+pub async fn markdown_stamp(path: String) -> Result<FileStamp, String> {
+    tauri::async_runtime::spawn_blocking(move || stamp_of(Path::new(&path)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn stamp_of(source: &Path) -> Result<FileStamp, String> {
+    let meta = fs::metadata(source).map_err(|e| format!("无法读取文件状态：{e}"))?;
+    if !meta.is_file() {
+        return Err("目标不是文件".into());
+    }
+    let modified = meta
+        .modified()
+        .map_err(|e| format!("无法读取修改时间：{e}"))?;
+    let modified_ms = modified
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let local: chrono::DateTime<chrono::Local> = modified.into();
+    Ok(FileStamp {
+        modified_ms,
+        size: meta.len(),
+        modified: local.format("%Y-%m-%d %H:%M:%S").to_string(),
+    })
+}
+
 /* ============================ 读取 ============================ */
 
 #[tauri::command]
@@ -300,6 +336,21 @@ mod tests {
         assert_eq!(doc.content, "# 标题\n\n正文。\n");
         assert_eq!(doc.name, "笔记.md");
         assert!(doc.modified.is_some());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn stamp_tracks_size_and_mtime() {
+        let dir = temp_dir("stamp");
+        let file = dir.join("a.md");
+        fs::write(&file, "abc").unwrap();
+        let first = stamp_of(&file).unwrap();
+        assert_eq!(first.size, 3);
+        assert!(first.modified_ms > 0);
+        fs::write(&file, "abcdef").unwrap();
+        let second = stamp_of(&file).unwrap();
+        assert_eq!(second.size, 6);
+        assert!(stamp_of(&dir).is_err(), "目录不是文件");
         fs::remove_dir_all(dir).unwrap();
     }
 

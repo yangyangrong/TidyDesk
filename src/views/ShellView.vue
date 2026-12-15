@@ -216,6 +216,20 @@ onMounted(async () => {
     try {
       const {listen} = await import('@tauri-apps/api/event');
       unlisten.push(await listen('open-settings', () => openSettings()));
+      // 原生菜单「主题 / 帮助」等全局动作
+      unlisten.push(await listen<string>('menu-action', event => {
+        const action = event.payload;
+        if (action === 'theme:light') store.theme = 'light';
+        else if (action === 'theme:dark') store.theme = 'dark';
+        else if (action === 'theme:system') store.theme = 'system';
+        else if (action === 'help:prefs') openSettings();
+        else if ((action === 'edit:undo' || action === 'edit:redo') && route.name !== 'markdown') {
+          // 原生菜单接管了 ⌘Z / ⇧⌘Z：Markdown 之外的输入框走浏览器默认撤销
+          try {
+            document.execCommand(action === 'edit:undo' ? 'undo' : 'redo');
+          } catch { /* 忽略 */ }
+        }
+      }));
       unlisten.push(await listen<any>('task-progress', event => {
         store.running = true;
         store.progress = {
