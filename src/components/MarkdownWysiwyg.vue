@@ -54,6 +54,9 @@ const linkInput = ref<HTMLInputElement | null>(null);
 const empty = ref(true);
 
 const linkState = ref({open: false, x: 0, y: 0, href: ''});
+const tableTools = ref({open: false, x: 0, y: 0});
+/** 工具栏点击时选区可能已经移动，行/列操作始终以最后一次落在单元格里的光标为准。 */
+let activeCell: HTMLTableCellElement | null = null;
 
 const meta = new WeakMap<Element, BlockMeta>();
 /** 只回写「被改过」的块：没动的块保留打开时的原始字节，保存不会把表格/任务列表规范化掉 */
@@ -714,6 +717,7 @@ function onBlur() {
     emit('update:modelValue', text);
   }
   closeLink();
+  tableTools.value.open = false;
 }
 
 /* ============================ 回车 / 退格 / Tab ============================ */
@@ -885,6 +889,146 @@ function moveToTableCell(step: number): boolean {
   if (!next) return true;
   placeCaretAtEnd(next);
   return true;
+}
+
+/* ============================ 表格行列编辑 ============================ */
+
+function tableContext(cell = activeCell) {
+  if (!cell || !insideHost(cell)) return null;
+  const table = cell.closest('table') as HTMLTableElement | null;
+  const row = cell.closest('tr') as HTMLTableRowElement | null;
+  const wrap = closestWrap(cell);
+  if (!table || !row || !wrap) return null;
+  return {table, row, wrap, col: Array.from(row.cells).indexOf(cell)};
+}
+
+function positionTableTools(cell: HTMLElement) {
+  const table = cell.closest('table');
+  const scroll = scrollEl.value;
+  if (!table || !scroll) return;
+  const rect = table.getBoundingClientRect();
+  const view = scroll.getBoundingClientRect();
+  const above = rect.top - view.top - 36;
+  tableTools.value = {
+    open: true,
+    x: Math.max(6, Math.min(rect.left - view.left + scroll.scrollLeft, Math.max(6, scroll.clientWidth - 232))),
+    y: (above > 4 ? above : rect.bottom - view.top + 6) + scroll.scrollTop,
+  };
+}
+
+function updateTableTools() {
+  const range = currentRange();
+  const cell = range && insideHost(range.startContainer)
+    ? ((closestTag(range.startContainer, 'TD') ?? closestTag(range.startContainer, 'TH')) as HTMLTableCellElement | null)
+    : null;
+  if (!cell || !insideHost(cell)) {
+    tableTools.value.open = false;
+    activeCell = null;
+    return;
+  }
+  activeCell = cell;
+  positionTableTools(cell);
+}
+
+function focusTableCell(cell: HTMLElement | null, notify = true) {
+  if (!cell) return;
+  activeCell = cell as HTMLTableCellElement;
+  placeCaret(cell, 0);
+  if (notify) emitNow();
+  else updateTableTools();
+}
+
+function tableInsertRow(where: 'before' | 'after') {
+  const ctx = tableContext();
+  if (!ctx) return;
+  const {table, row, wrap} = ctx;
+  const inHead = row.parentElement === table.tHead;
+  const fresh = document.createElement('tr');
+  for (const template of Array.from(table.rows[0]?.cells ?? [])) {
+    const cell = document.createElement(inHead ? 'th' : 'td');
+    const style = (template as HTMLElement).getAttribute('style');
+    if (style) cell.setAttribute('style', style);
+    cell.innerHTML = '<br>';
+    fresh.appendChild(cell);
+  }
+  if (!fresh.cells.length) return;
+  // 表头前插行会让 Markdown 出现两个表头，改插到表体第一行
+  if (inHead && where === 'before') table.tBodies[0]?.prepend(fresh);
+  else if (where === 'before') row.before(fresh);
+  else row.after(fresh);
+  markDirty(wrap);
+  focusTableCell(fresh.cells[0] as HTMLElement);
+}
+
+function tableDeleteRow() {
+  const ctx = tableContext();
+  if (!ctx) return;
+  const {table, row, wrap} = ctx;
+  const index = Array.from(table.rows).indexOf(row);
+  const focusNext = () => {
+    const rows = Array.from(table.rows);
+    return (rows[index] ?? rows[rows.length - 1] ?? null)?.cells[0] ?? null;
+  };
+  if (row.parentElement === table.tHead) {
+    const firstBody = table.tBodies[0]?.rows[0] as HTMLTableRowElement | undefined;
+    if (firstBody) {
+      row.innerHTML = '';
+      for (const cell of Array.from(firstBody.cells)) {
+        const head = document.createElement('th');
+        const style = (cell as HTMLElement).getAttribute('style');
+        if (style) head.setAttribute('style', style);
+        head.innerHTML = cell.innerHTML;
+        row.appendChild(head);
+      }
+      firstBody.remove();
+    } else {
+      for (const cell of Array.from(row.cells)) cell.innerHTML = '<br>';
+    }
+  } else {
+    row.remove();
+  }
+  markDirty(wrap);
+  focusTableCell(focusNext());
+}
+
+function tableInsertCol(where: 'before' | 'after') {
+  const ctx = tableContext();
+  if (!ctx || ctx.col < 0) return;
+  const {table, row, wrap, col} = ctx;
+  const at = col + (where === 'after' ? 1 : 0);
+  for (const target of Array.from(table.rows)) {
+    const ref = target.cells[at] ?? null;
+    const cell = document.createElement(target.parentElement === table.tHead ? 'th' : 'td');
+    const style = (ref as HTMLElement | null)?.getAttribute('style')
+      ?? (target.cells[Math.max(0, at - 1)] as HTMLElement | null)?.getAttribute('style');
+    if (style) cell.setAttribute('style', style);
+    cell.innerHTML = '<br>';
+    target.insertBefore(cell, ref);
+  }
+  markDirty(wrap);
+  focusTableCell(row.cells[at] as HTMLElement);
+}
+
+function tableDeleteCol() {
+  const ctx = tableContext();
+  if (!ctx || ctx.col < 0) return;
+  const {table, row, wrap, col} = ctx;
+  const total = table.rows[0]?.cells.length ?? 0;
+  if (total <= 1) {
+    for (const target of Array.from(table.rows)) {
+      const cell = target.cells[col] as HTMLElement | undefined;
+      if (cell) cell.innerHTML = '<br>';
+    }
+  } else {
+    for (const target of Array.from(table.rows)) target.cells[col]?.remove();
+  }
+  markDirty(wrap);
+  const at = Math.min(col, Math.max(0, (table.rows[0]?.cells.length ?? 1) - 1));
+  focusTableCell(row.cells[at] as HTMLElement);
+}
+
+function onScroll() {
+  if (tableTools.value.open && activeCell?.isConnected) positionTableTools(activeCell);
 }
 
 /** 块首退格：空块直接删掉；有内容就并到上一块末尾。上一块是代码/表格/分割线时吞掉按键。 */
@@ -1567,6 +1711,7 @@ function emitFormat() {
 function onSelectionChange() {
   updateInlineHighlight();
   emitFormat();
+  updateTableTools();
 }
 
 /* ============================ 对外 API ============================ */
@@ -1641,7 +1786,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="scrollEl" class="wb-scroll">
+  <div ref="scrollEl" class="wb-scroll" @scroll.passive="onScroll">
     <div
       ref="host"
       class="wb-host md-doc"
@@ -1670,6 +1815,19 @@ onBeforeUnmount(() => {
         @keydown.esc.prevent="closeLink" />
       <button class="wb-link-btn ok" @click="applyLink">确定</button>
       <button class="wb-link-btn" @click="removeLink">移除</button>
+    </div>
+
+    <div
+      v-if="tableTools.open"
+      class="wb-table-tools"
+      :style="{left: `${tableTools.x}px`, top: `${tableTools.y}px`}"
+      @mousedown.prevent>
+      <button type="button" title="上方插入行" @click="tableInsertRow('before')">↑行</button>
+      <button type="button" title="下方插入行" @click="tableInsertRow('after')">↓行</button>
+      <button type="button" title="左侧插入列" @click="tableInsertCol('before')">←列</button>
+      <button type="button" title="右侧插入列" @click="tableInsertCol('after')">→列</button>
+      <button type="button" title="删除当前行" @click="tableDeleteRow">删行</button>
+      <button type="button" title="删除当前列" @click="tableDeleteCol">删列</button>
     </div>
   </div>
 </template>
@@ -1907,6 +2065,37 @@ onBeforeUnmount(() => {
   border-radius: 10px;
   background: var(--surface);
   box-shadow: 0 12px 30px rgb(0 0 0 / 16%);
+}
+
+/* 表格光标工具条：绝对定位在滚动内容里，跟着表格一起滚 */
+.wb-table-tools {
+  position: absolute;
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 14%);
+}
+
+.wb-table-tools button {
+  min-width: 30px;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.wb-table-tools button:hover {
+  background: var(--canvas);
+  color: var(--ink);
 }
 
 .wb-link-input {

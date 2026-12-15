@@ -266,13 +266,30 @@ function serializeFence(el: Element): string {
     return `\`\`\`${lang}\n${code}\n\`\`\``;
 }
 
+/** 单元格走行内序列化，粗体/斜体/代码/链接都能写回；<br> 在表格一行里放不下，退化成空格。 */
+function cellMarkdown(cell: Element): string {
+    let out = '';
+    for (const node of Array.from(cell.childNodes)) {
+        if (node.nodeType === 1 && (node as HTMLElement).tagName === 'BR') {
+            if (out && !/\s$/.test(out)) out += ' ';
+            continue;
+        }
+        out += inlineNode(node);
+    }
+    return out
+        .replace(/\u00a0/g, ' ')
+        .replace(/\u200b/g, '')
+        .replace(/\s*\n\s*/g, ' ')
+        .replace(/\|/g, '\\|')
+        .trim();
+}
+
 function serializeTable(el: Element): string {
     const table = el.querySelector('table');
     if (!table) return '';
     const rows = Array.from(table.querySelectorAll('tr'));
     if (!rows.length) return '';
-    const cellsOf = (row: Element) =>
-        Array.from(row.children).map(cell => (cell.textContent || '').replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|').trim());
+    const cellsOf = (row: Element) => Array.from(row.children).map(cellMarkdown);
     const header = cellsOf(rows[0]);
     const lines = [`| ${header.join(' | ')} |`, `| ${header.map(() => '---').join(' | ')} |`];
     for (const row of rows.slice(1)) {
