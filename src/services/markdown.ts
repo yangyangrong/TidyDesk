@@ -35,15 +35,39 @@ function esc(text: string): string {
     return text.replace(/[&<>"']/g, ch => ESCAPES[ch]);
 }
 
+/* ============================ 渲染选项 ============================ */
+
+/** Markdown 扩展开关（对应编辑器偏好设置）：缺省全开。 */
+export interface RenderOptions {
+    mermaid?: boolean;
+    math?: boolean;
+    footnotes?: boolean;
+    highlight?: boolean;
+}
+
+const DEFAULT_OPTIONS: Required<RenderOptions> = {mermaid: true, math: true, footnotes: true, highlight: true};
+let activeOptions: Required<RenderOptions> = {...DEFAULT_OPTIONS};
+
+function withOptions<T>(options: RenderOptions | undefined, run: () => T): T {
+    if (!options) return run();
+    const prev = activeOptions;
+    activeOptions = {...DEFAULT_OPTIONS, ...options};
+    try {
+        return run();
+    } finally {
+        activeOptions = prev;
+    }
+}
+
 /* ============================ 行内解析 ============================ */
 
 /** 只放行常见协议与相对路径，其他（如 javascript:）按纯文本处理。 */
 function safeUrl(raw: string): string | null {
     const url = raw.trim();
     if (!url) return null;
-    if (/^(https?:|mailto:|data:image\/)/i.test(url)) return url;
+    if (/^(https?:|mailto:|data:image\/|file:)/i.test(url)) return url;
     if (/^[a-z][a-z0-9+.-]*:/i.test(url)) return null;
-    return url; // 相对路径：assets/x.png、./a.md、#anchor
+    return url; // 相对路径：assets/x.png、./a.md、#anchor → 由页面按文档目录解析
 }
 
 interface InlineContext {
@@ -65,13 +89,17 @@ function inline(text: string): string {
         return lead + stash(`<code class="md-code">${esc(trimmed)}</code>`);
     });
 
-    // 1.5) 行内公式与脚注引用先抽走，避免后面的转义/链接规则拆坏它们
-    working = working.replace(/(^|[^\\$])\$([^$\n]+)\$(?!\$)/g, (_m, lead: string, expr: string) =>
-        lead + stash(`<span class="md-math-inline" data-math="${esc(expr)}">${esc(expr)}</span>`),
-    );
-    working = working.replace(/\[\^([^\]]+)\]/g, (_m, id: string) =>
-        stash(`<sup class="md-fn-ref" data-fn="${esc(id)}">[^${esc(id)}]</sup>`),
-    );
+    // 1.5) 行内公式与脚注引用先抽走，避免后面的转义/链接规则拆坏它们（受扩展开关控制）
+    if (activeOptions.math) {
+        working = working.replace(/(^|[^\\$])\$([^$\n]+)\$(?!\$)/g, (_m, lead: string, expr: string) =>
+            lead + stash(`<span class="md-math-inline" data-math="${esc(expr)}">${esc(expr)}</span>`),
+        );
+    }
+    if (activeOptions.footnotes) {
+        working = working.replace(/\[\^([^\]]+)\]/g, (_m, id: string) =>
+            stash(`<sup class="md-fn-ref" data-fn="${esc(id)}">[^${esc(id)}]</sup>`),
+        );
+    }
 
     // 2) 反斜杠转义
     working = working.replace(/\\([\\`*_{}[\]()#+\-.!>~|=])/g, (_m, ch: string) => stash(esc(ch)));
@@ -90,7 +118,7 @@ function inline(text: string): string {
             if (/^(https?:|data:image\/)/i.test(url)) {
                 return `<img class="md-img" src="${url}" alt="${alt}"${titleAttr} loading="lazy">`;
             }
-            // 相对路径：推迟到页面按文档目录解析
+            // 相对路径 / 绝对路径 / file://：推迟到页面按文档位置解析成本地 data URL
             return `<img class="md-img" data-rel="${url}" alt="${alt}"${titleAttr} loading="lazy">`;
         },
     );
@@ -117,7 +145,7 @@ function inline(text: string): string {
     working = working.replace(/\*\*(\S[\s\S]*?\S|\S)\*\*/g, '<strong>$1</strong>');
     working = working.replace(/__(\S[\s\S]*?\S|\S)__/g, '<strong>$1</strong>');
     working = working.replace(/~~(\S[\s\S]*?\S|\S)~~/g, '<del>$1</del>');
-    working = working.replace(/==(\S[\s\S]*?\S|\S)==/g, '<mark class="md-mark">$1</mark>');
+    if (activeOptions.highlight) working = working.replace(/==(\S[\s\S]*?\S|\S)==/g, '<mark class="md-mark">$1</mark>');
     working = working.replace(/(^|[^*])\*(\S[\s\S]*?\S|\S)\*(?!\*)/g, '$1<em>$2</em>');
     working = working.replace(/(^|[\s(])_(\S[\s\S]*?\S|\S)_(?![\w])/g, '$1<em>$2</em>');
 
@@ -298,7 +326,9 @@ function splitRow(line: string): string[] {
 
 function isBlockStart(line: string, next: string | undefined): boolean {
     if (!line.trim()) return true;
-    if (RE_FENCE.test(line) || RE_MATH.test(line) || RE_FN_DEF.test(line) || RE_HEADING.test(line) || RE_HR.test(line) || RE_QUOTE.test(line)) return true;
+    if (RE_FENCE.test(line) || RE_HEADING.test(line) || RE_HR.test(line) || RE_QUOTE.test(line)) return true;
+    if (activeOptions.math && RE_MATH.test(line)) return true;
+    if (activeOptions.footnotes && RE_FN_DEF.test(line)) return true;
     if (RE_LIST.test(line)) return true;
     if (line.includes('|') && next !== undefined && RE_TABLE_SEP.test(next) && next.includes('-')) return true;
     return false;
@@ -374,8 +404,8 @@ function renderBlocks(lines: string[], outline: OutlineItem[], footnotes: Footno
             continue;
         }
 
-        // 块公式
-        const math = line.match(RE_MATH);
+        // 块公式（数学扩展关闭时按普通段落处理）
+        const math = activeOptions.math ? line.match(RE_MATH) : null;
         if (math) {
             let expr = '';
             let cursor = i + 1;
@@ -398,7 +428,7 @@ function renderBlocks(lines: string[], outline: OutlineItem[], footnotes: Footno
         }
 
         // 脚注定义：正文里不占位，统一沉到文末的脚注区
-        const fnDef = line.match(RE_FN_DEF);
+        const fnDef = activeOptions.footnotes ? line.match(RE_FN_DEF) : null;
         if (fnDef) {
             footnotes.push({id: fnDef[1], text: fnDef[2]});
             i += 1;
@@ -419,8 +449,9 @@ function renderBlocks(lines: string[], outline: OutlineItem[], footnotes: Footno
                 cursor += 1;
             }
             const code = body.join('\n');
+            const mermaidCls = activeOptions.mermaid && lang.toLowerCase() === 'mermaid' ? ' md-mermaid-fence' : '';
             out.push(
-                `<div class="md-fence" data-lang="${esc(lang || 'text')}"><div class="md-fence-bar"><span>${esc(lang || 'text')}</span></div>` +
+                `<div class="md-fence${mermaidCls}" data-lang="${esc(lang || 'text')}"><div class="md-fence-bar"><span>${esc(lang || 'text')}</span></div>` +
                     `<pre class="md-pre"><code class="lang-${esc(lang || 'text')}">${highlight(code, lang)}</code></pre></div>`,
             );
             i = cursor + 1;
@@ -535,7 +566,11 @@ export interface SplitResult {
  * 编辑器只回写「被改过的块」，其余块的 src/sep 直接原样拼回，
  * 这样打开文件保存一遍不会把表格分隔线、任务列表、缩进全规范化掉。
  */
-export function splitTopBlocks(source: string): SplitResult {
+export function splitTopBlocks(source: string, options?: RenderOptions): SplitResult {
+    return withOptions(options, () => splitTopBlocksInner(source));
+}
+
+function splitTopBlocksInner(source: string): SplitResult {
     const normalized = source.replace(/\r\n?/g, '\n');
     const lines = normalized.split('\n');
     const starts: number[] = [];
@@ -561,7 +596,7 @@ export function splitTopBlocks(source: string): SplitResult {
         let to = i;
 
         let fence: RegExpMatchArray | null = null;
-        const math = lines[i].match(RE_MATH);
+        const math = activeOptions.math ? lines[i].match(RE_MATH) : null;
         if (math) {
             if (/\$\$\s*$/.test(math[1])) {
                 to = i;
@@ -570,7 +605,7 @@ export function splitTopBlocks(source: string): SplitResult {
                 while (cursor < lines.length && !RE_MATH_CLOSE.test(lines[cursor])) cursor += 1;
                 to = Math.min(cursor, lines.length - 1);
             }
-        } else if (RE_FN_DEF.test(lines[i])) {
+        } else if (activeOptions.footnotes && RE_FN_DEF.test(lines[i])) {
             to = i;
         } else if (fence = lines[i].match(RE_FENCE)) {
             const marker = fence[1];
@@ -631,19 +666,21 @@ export function splitTopBlocks(source: string): SplitResult {
 
 /* ============================ 对外接口 ============================ */
 
-export function renderMarkdown(source: string): RenderResult {
-    const normalized = source.replace(/\r\n?/g, '\n');
-    const outline: OutlineItem[] = [];
-    const footnotes: FootnoteDef[] = [];
-    const body = renderBlocks(normalized.split('\n'), outline, footnotes);
-    const tail = footnotes.length
-        ? `<section class="md-footnotes">` +
-          footnotes
-              .map(fn => `<div class="md-fn-item" data-fn="${esc(fn.id)}"><span class="md-fn-label">[^${esc(fn.id)}]:</span> ${inline(fn.text)}</div>`)
-              .join('') +
-          `</section>`
-        : '';
-    return {html: body + tail, outline};
+export function renderMarkdown(source: string, options?: RenderOptions): RenderResult {
+    return withOptions(options, () => {
+        const normalized = source.replace(/\r\n?/g, '\n');
+        const outline: OutlineItem[] = [];
+        const footnotes: FootnoteDef[] = [];
+        const body = renderBlocks(normalized.split('\n'), outline, footnotes);
+        const tail = footnotes.length
+            ? `<section class="md-footnotes">` +
+              footnotes
+                  .map(fn => `<div class="md-fn-item" data-fn="${esc(fn.id)}"><span class="md-fn-label">[^${esc(fn.id)}]:</span> ${inline(fn.text)}</div>`)
+                  .join('') +
+              `</section>`
+            : '';
+        return {html: body + tail, outline};
+    });
 }
 
 export interface DocStats {

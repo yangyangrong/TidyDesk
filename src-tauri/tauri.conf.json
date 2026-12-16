@@ -46,7 +46,9 @@
       "nsis": {
         "installMode": "perMachine",
         "installerHooks": "./windows/hooks.nsh",
-        "languages": ["SimpChinese"]
+        "languages": [
+          "SimpChinese"
+        ]
       }
     },
     "icon": [
@@ -55,6 +57,19 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
+    ],
+    "fileAssociations": [
+      {
+        "ext": [
+          "md",
+          "markdown",
+          "mdx"
+        ],
+        "name": "Markdown 文档",
+        "description": "Markdown 文本文档",
+        "role": "Editor",
+        "mimeType": "text/markdown"
+      }
     ]
   }
 }

@@ -10,7 +10,7 @@
  * - 不再依赖 execCommand（WebKit/WebView2 下行为不一），格式命令由组件自己包节点。
  */
 
-import {renderMarkdown, splitTopBlocks, type TopBlock} from './markdown';
+import {renderMarkdown, splitTopBlocks, type RenderOptions, type TopBlock} from './markdown';
 
 export interface BuiltBlock {
     html: string;
@@ -53,12 +53,12 @@ function codeToHtml(code: string): string {
     return escHtml(code).replace(/\n/g, '<br>') + '\u200b';
 }
 
-export function buildBlock(src: string): BuiltBlock {
+export function buildBlock(src: string, options?: RenderOptions): BuiltBlock {
     if (!src.trim()) return {html: '<p><br></p>', kind: 'p'};
 
     const first = src.split('\n')[0];
 
-    const math = first.match(RE_MATH_LINE);
+    const math = options?.math !== false ? first.match(RE_MATH_LINE) : null;
     if (math) {
         const lines = src.replace(/\r\n?/g, '\n').split('\n');
         let expr: string;
@@ -81,10 +81,10 @@ export function buildBlock(src: string): BuiltBlock {
         };
     }
 
-    const fn = first.match(RE_FN_LINE);
+    const fn = options?.footnotes !== false ? first.match(RE_FN_LINE) : null;
     if (fn) {
         const rest = [fn[2], ...src.split('\n').slice(1)].join('\n');
-        const inner = renderMarkdown(rest).html.replace(/^<p>/, '').replace(/<\/p>$/, '');
+        const inner = renderMarkdown(rest, options).html.replace(/^<p>/, '').replace(/<\/p>$/, '');
         return {
             kind: 'fn',
             html:
@@ -96,7 +96,7 @@ export function buildBlock(src: string): BuiltBlock {
 
     if (RE_FENCE_LINE.test(first)) {
         const {lang, code} = fenceParts(src);
-        if (lang.toLowerCase() === 'mermaid') {
+        if (options?.mermaid !== false && lang.toLowerCase() === 'mermaid') {
             // 图形是非编辑区；源码一直留在 <pre> 里，隐藏时也能被 serializeFence 原样读回。
             return {
                 kind: 'fence',
@@ -118,7 +118,7 @@ export function buildBlock(src: string): BuiltBlock {
         };
     }
 
-    const {html} = renderMarkdown(src);
+    const {html} = renderMarkdown(src, options);
     if (/^<h([1-6])/.test(html)) return {html, kind: `h${html[2]}`};
     if (html.startsWith('<div class="md-table-wrap">')) return {html, kind: 'table'};
     if (html.startsWith('<hr')) return {html, kind: 'hr'};
@@ -145,8 +145,8 @@ function convertTaskLabels(root: HTMLElement) {
 const INLINE_MARK: Record<string, string> = {STRONG: '**', EM: '*', CODE: '`', DEL: '~~', MARK: '=='};
 
 /** 生成一个块外壳：`.wb-b` 与缓存里的块一一对应，回车在壳内换行也不会丢映射。 */
-export function renderBlockElement(src: string): HTMLElement {
-    const built = buildBlock(src);
+export function renderBlockElement(src: string, options?: RenderOptions): HTMLElement {
+    const built = buildBlock(src, options);
     const wrap = document.createElement('div');
     wrap.className = 'wb-b';
     wrap.dataset.kind = built.kind;
@@ -330,6 +330,14 @@ function cellMarkdown(cell: Element): string {
         .trim();
 }
 
+/** 表头单元格的对齐样式（渲染器用 inline style，也兼容 align 属性）。 */
+function alignOf(cell: Element | undefined): '' | 'left' | 'center' | 'right' {
+    if (!cell) return '';
+    const inline = ((cell as HTMLElement).style?.textAlign || cell.getAttribute('align') || '').toLowerCase();
+    if (inline === 'left' || inline === 'center' || inline === 'right') return inline;
+    return '';
+}
+
 function serializeTable(el: Element): string {
     const table = el.querySelector('table');
     if (!table) return '';
@@ -337,7 +345,16 @@ function serializeTable(el: Element): string {
     if (!rows.length) return '';
     const cellsOf = (row: Element) => Array.from(row.children).map(cellMarkdown);
     const header = cellsOf(rows[0]);
-    const lines = [`| ${header.join(' | ')} |`, `| ${header.map(() => '---').join(' | ')} |`];
+    // 分隔行按表头单元格原样回写对齐：:--- / :---: / ---: / ---，避免保存后对齐丢失
+    const headerCells = Array.from(rows[0].children);
+    const sep = header.map((_cell, index) => {
+        const align = alignOf(headerCells[index]);
+        if (align === 'center') return ':---:';
+        if (align === 'right') return '---:';
+        if (align === 'left') return ':---';
+        return '---';
+    });
+    const lines = [`| ${header.join(' | ')} |`, `| ${sep.join(' | ')} |`];
     for (const row of rows.slice(1)) {
         const cells = cellsOf(row);
         while (cells.length < header.length) cells.push('');

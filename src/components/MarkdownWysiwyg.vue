@@ -11,7 +11,7 @@ import {nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import {emptyDocBlocks, joinBlocks, renderBlockElement, serializeBlockEl, splitTopBlocks} from '../services/wysiwyg';
 import {mermaidThemeKey, renderMermaidDiagram} from '../services/mermaid';
 import {renderMath} from '../services/katex';
-import {syncMdThemeAttrs} from '../services/mdTheme';
+import {mdPrefs, mdRenderOptions} from '../services/mdThemes';
 
 export interface FormatState {
   heading: number;
@@ -47,7 +47,8 @@ const emit = defineEmits<{
   outline: [items: OutlineEntry[]];
   format: [state: FormatState];
   'paste-image': [file: File];
-  command: [name: 'save' | 'save-as' | 'open' | 'new' | 'focus'];
+  command: [name: 'save' | 'save-as' | 'open' | 'new' | 'focus' | 'find'];
+  scroll: [];
 }>();
 
 const host = ref<HTMLElement | null>(null);
@@ -74,6 +75,22 @@ let mermaidGeneration = 0;
 let mathGeneration = 0;
 let themeObserver: MutationObserver | null = null;
 
+/* ============================ 撤销 / 重做 ============================ */
+
+/** 快照：整篇 markdown + 宿主内文本偏移（不依赖具体 DOM 节点，重建后仍能落回大致位置） */
+interface HistoryEntry {
+  text: string;
+  start: number;
+  end: number;
+}
+
+const HISTORY_LIMIT = 200;
+let history: HistoryEntry[] = [];
+let historyIndex = -1;
+let historyTimer: ReturnType<typeof setTimeout> | undefined;
+let historyReady = false;
+let restoringHistory = false;
+
 /* ============================ 渲染 / 回收 ============================ */
 
 function render(text: string) {
@@ -84,7 +101,7 @@ function render(text: string) {
   const blocks = parsed.blocks.length ? parsed.blocks : emptyDocBlocks();
   const frag = document.createDocumentFragment();
   for (const block of blocks) {
-    const wrap = renderBlockElement(block.src);
+    const wrap = renderBlockElement(block.src, mdRenderOptions());
     meta.set(wrap, {src: block.src, sep: block.sep});
     frag.appendChild(wrap);
   }
@@ -215,6 +232,7 @@ function emitNow() {
   emitFormat();
   if (host.value?.querySelector('.wb-mermaid')) void refreshMermaid();
   if (host.value?.querySelector('.wb-math')) void refreshMath();
+  scheduleHistory();
 }
 
 function scheduleEmit() {
@@ -355,6 +373,282 @@ function atBoundary(root: HTMLElement, node: Node, offset: number, edge: 'start'
     return false;
   }
   return probe.toString().replace(/\u200b/g, '').length === 0;
+}
+
+/* ============================ 宿主文本偏移（选区恢复 / 历史快照） ============================ */
+
+/** 只统计真正属于正文的文字：渲染出来的公式、图表、勾选框、代码块工具条都不计入偏移。 */
+const HOST_TEXT_SKIP = '.wb-ghost, .wb-fence-bar, .wb-check, .wb-math-preview, .wb-mermaid-preview, .md-math-inline, .md-fn-ref';
+
+function isSkippedText(parent: Element, root: HTMLElement): boolean {
+  const skip = parent.closest(HOST_TEXT_SKIP);
+  if (skip && root.contains(skip)) return true;
+  const locked = parent.closest('[contenteditable="false"]');
+  return !!locked && root.contains(locked);
+}
+
+function hostTextNodes(root: HTMLElement): Text[] {
+  const out: Text[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      const parent = (node as Text).parentElement;
+      if (!parent || !parent.closest('.wb-host')) return NodeFilter.FILTER_ACCEPT;
+      return isSkippedText(parent, root) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+    },
+  });
+  let node = walker.nextNode();
+  while (node) {
+    out.push(node as Text);
+    node = walker.nextNode();
+  }
+  return out;
+}
+
+function offsetOfPoint(nodes: Text[], root: HTMLElement, node: Node, offset: number): number {
+  if (node.nodeType === Node.TEXT_NODE) {
+    let acc = 0;
+    for (const text of nodes) {
+      if (text === node) return acc + Math.max(0, Math.min(text.data.length, offset));
+      acc += text.data.length;
+    }
+    return acc;
+  }
+  const ref = node.childNodes[offset] ?? null;
+  let acc = 0;
+  for (const text of nodes) {
+    if (text === ref) break;
+    if (ref) {
+      const follows = !!(text.compareDocumentPosition(ref) & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (!follows) break;
+    } else if (node === root ? true : node.contains(text)) {
+      acc += text.data.length;
+      continue;
+    } else {
+      break;
+    }
+    acc += text.data.length;
+  }
+  return acc;
+}
+
+function pointAtOffset(nodes: Text[], offset: number): {node: Node; offset: number} | null {
+  let acc = 0;
+  for (const text of nodes) {
+    const len = text.data.length;
+    if (offset <= acc + len) return {node: text, offset: Math.max(0, offset - acc)};
+    acc += len;
+  }
+  const last = nodes[nodes.length - 1];
+  return last ? {node: last, offset: last.data.length} : null;
+}
+
+function hostSelectionOffsets(): {start: number; end: number} {
+  const el = host.value;
+  const range = currentRange();
+  if (!el || !range || !insideHost(range.startContainer) || !insideHost(range.endContainer)) return {start: 0, end: 0};
+  const nodes = hostTextNodes(el);
+  return {
+    start: offsetOfPoint(nodes, el, range.startContainer, range.startOffset),
+    end: offsetOfPoint(nodes, el, range.endContainer, range.endOffset),
+  };
+}
+
+function restoreSelectionOffsets(start: number, end: number) {
+  const el = host.value;
+  if (!el) return;
+  const nodes = hostTextNodes(el);
+  const a = pointAtOffset(nodes, start);
+  const b = pointAtOffset(nodes, end);
+  if (!a || !b) return;
+  const range = document.createRange();
+  try {
+    range.setStart(a.node, a.offset);
+    range.setEnd(b.node, b.offset);
+  } catch {
+    return;
+  }
+  const sel = selection();
+  sel?.removeAllRanges();
+  sel?.addRange(range);
+}
+
+/* ============================ 历史快照 ============================ */
+
+function setHistoryFromCurrent(start = 0, end = start) {
+  syncAll();
+  history = [{text: currentText(), start, end}];
+  historyIndex = 0;
+  clearTimeout(historyTimer);
+}
+
+/** 把当前（未落快照的）内容推进历史栈；结构命令执行前调用即可保留「操作前」状态。 */
+function pushHistorySnapshot() {
+  if (!historyReady || restoringHistory || !host.value) return;
+  clearTimeout(historyTimer);
+  syncAll();
+  const text = currentText();
+  const sel = hostSelectionOffsets();
+  const top = history[historyIndex];
+  if (top && top.text === text) {
+    top.start = sel.start;
+    top.end = sel.end;
+    return;
+  }
+  history = history.slice(0, historyIndex + 1);
+  history.push({text, start: sel.start, end: sel.end});
+  if (history.length > HISTORY_LIMIT) history.shift();
+  historyIndex = history.length - 1;
+}
+
+function checkpointHistory() {
+  if (!historyReady || restoringHistory) return;
+  pushHistorySnapshot();
+}
+
+function scheduleHistory() {
+  if (!historyReady || restoringHistory) return;
+  clearTimeout(historyTimer);
+  historyTimer = setTimeout(() => pushHistorySnapshot(), 550);
+}
+
+function applyHistoryEntry(entry: HistoryEntry) {
+  restoringHistory = true;
+  try {
+    render(entry.text);
+    restoreSelectionOffsets(entry.start, entry.end);
+    host.value?.focus({preventScroll: true});
+  } finally {
+    restoringHistory = false;
+  }
+  lastEmitted = entry.text;
+  emit('update:modelValue', entry.text);
+  emitOutline();
+  emitFormat();
+}
+
+function undo() {
+  if (!host.value || restoringHistory) return;
+  clearTimeout(historyTimer);
+  syncAll();
+  const cur = currentText();
+  const sel = hostSelectionOffsets();
+  const top = history[historyIndex];
+  if (!top || top.text !== cur) {
+    history = history.slice(0, historyIndex + 1);
+    history.push({text: cur, start: sel.start, end: sel.end});
+    if (history.length > HISTORY_LIMIT) history.shift();
+    historyIndex = history.length - 1;
+  } else {
+    top.start = sel.start;
+    top.end = sel.end;
+  }
+  if (historyIndex <= 0) return;
+  historyIndex -= 1;
+  applyHistoryEntry(history[historyIndex]);
+}
+
+function redo() {
+  if (!host.value || restoringHistory) return;
+  clearTimeout(historyTimer);
+  if (historyIndex >= history.length - 1) return;
+  historyIndex += 1;
+  applyHistoryEntry(history[historyIndex]);
+}
+
+function onBeforeInput(event: InputEvent) {
+  if (event.inputType === 'historyUndo') {
+    event.preventDefault();
+    undo();
+  } else if (event.inputType === 'historyRedo') {
+    event.preventDefault();
+    redo();
+  }
+}
+
+/* ============================ 跨块选区 ============================ */
+
+const INLINE_LEAF_SELECTOR = 'p, h1, h2, h3, h4, h5, h6, li, td, th';
+
+function isEditableLeaf(leaf: HTMLElement): boolean {
+  if (leaf.closest('.wb-fence, .md-fence, .md-table-wrap, table')) {
+    // 表格单元格允许，表格外层结构不算
+    if (!/^(TD|TH)$/.test(leaf.tagName)) return false;
+  }
+  // 含嵌套列表/表格/代码块的列表项不按「一段文字」整体包装，避免把子结构塞进行内标签
+  if (leaf.tagName === 'LI' && leaf.querySelector(':scope > ul, :scope > ol, :scope > table, :scope > blockquote, :scope > .wb-fence, :scope > pre')) return false;
+  return true;
+}
+
+function selectedTopWraps(): HTMLElement[] {
+  const el = host.value;
+  const range = currentRange();
+  if (!el || !range || !insideHost(range.startContainer)) return [];
+  return Array.from(el.children).filter(child => {
+    try {
+      return range.intersectsNode(child);
+    } catch {
+      return false;
+    }
+  }) as HTMLElement[];
+}
+
+function selectionLeaves(range: Range = currentRange() as Range): HTMLElement[] {
+  if (!range) return [];
+  const wraps = selectedTopWraps();
+  const out: HTMLElement[] = [];
+  for (const wrap of wraps) {
+    const leaves = Array.from(wrap.querySelectorAll<HTMLElement>(INLINE_LEAF_SELECTOR)).filter(leaf => {
+      if (!isEditableLeaf(leaf)) return false;
+      try {
+        return range.intersectsNode(leaf);
+      } catch {
+        return false;
+      }
+    });
+    // 去掉被已选后代包含的祖先节点，保持由外向内不重复
+    const filtered = leaves.filter(leaf => !leaves.some(other => other !== leaf && leaf.contains(other)));
+    out.push(...filtered);
+  }
+  return out;
+}
+
+/** 选区落在某个叶子内的片段范围；选区边界不在叶子内时贴合叶子首尾。 */
+function leafSegment(leaf: HTMLElement, range: Range): Range | null {
+  const seg = document.createRange();
+  const startIn = leaf.contains(range.startContainer);
+  const endIn = leaf.contains(range.endContainer);
+  try {
+    if (startIn) seg.setStart(range.startContainer, range.startOffset);
+    else {
+      // 从叶子里第一个可编辑内容开始（跳过不可编辑占位）
+      seg.setStart(leaf, 0);
+    }
+    if (endIn) seg.setEnd(range.endContainer, range.endOffset);
+    else seg.setEnd(leaf, leaf.childNodes.length);
+  } catch {
+    return null;
+  }
+  if (seg.collapsed) return null;
+  return seg;
+}
+
+/** 行内格式是否已完整包住该片段（起点与终点都在同名标签里）。 */
+function segmentInTag(seg: Range, tagName: string, leaf: HTMLElement): boolean {
+  const at = (node: Node): HTMLElement | null => {
+    let cur: Node | null = node;
+    while (cur && cur !== leaf) {
+      if (cur.nodeType === 1 && (cur as HTMLElement).tagName === tagName) return cur as HTMLElement;
+      cur = cur.parentNode;
+    }
+    return null;
+  };
+  const a = at(seg.startContainer);
+  const b = at(seg.endContainer);
+  return !!a && !!b;
+}
+
+function hasBlockInside(fragment: DocumentFragment): boolean {
+  return !!fragment.querySelector('ul, ol, p, div, table, blockquote, pre, hr, .wb-fence, .md-table-wrap');
 }
 
 function makeParagraphBlock(): HTMLElement {
@@ -530,6 +824,7 @@ function onInput(event: Event) {
  * 只有「整段就这几字符」时才转换，避免把正文里的连字符误判成列表。
  */
 function applyInputRule() {
+  checkpointHistory();
   const range = currentRange();
   if (!range || !range.collapsed) return;
   const li = closestTag(range.startContainer, 'LI');
@@ -641,6 +936,7 @@ function insertLineBreak() {
 }
 
 async function onPaste(event: ClipboardEvent) {
+  checkpointHistory();
   const items = event.clipboardData?.items;
   if (items) {
     for (const item of Array.from(items)) {
@@ -705,6 +1001,7 @@ function onClick(event: MouseEvent) {
   const check = target.closest('.wb-check');
   if (check) {
     event.preventDefault();
+    checkpointHistory();
     check.setAttribute('data-checked', check.getAttribute('data-checked') === '1' ? '0' : '1');
     markDirty(check);
     emitNow();
@@ -934,7 +1231,7 @@ function positionTableTools(cell: HTMLElement) {
   const above = rect.top - view.top - 36;
   tableTools.value = {
     open: true,
-    x: Math.max(6, Math.min(rect.left - view.left + scroll.scrollLeft, Math.max(6, scroll.clientWidth - 232))),
+    x: Math.max(6, Math.min(rect.left - view.left + scroll.scrollLeft, Math.max(6, scroll.clientWidth - 340))),
     y: (above > 4 ? above : rect.bottom - view.top + 6) + scroll.scrollTop,
   };
 }
@@ -962,6 +1259,7 @@ function focusTableCell(cell: HTMLElement | null, notify = true) {
 }
 
 function tableInsertRow(where: 'before' | 'after') {
+  checkpointHistory();
   const ctx = tableContext();
   if (!ctx) return;
   const {table, row, wrap} = ctx;
@@ -984,6 +1282,7 @@ function tableInsertRow(where: 'before' | 'after') {
 }
 
 function tableDeleteRow() {
+  checkpointHistory();
   const ctx = tableContext();
   if (!ctx) return;
   const {table, row, wrap} = ctx;
@@ -1015,6 +1314,7 @@ function tableDeleteRow() {
 }
 
 function tableInsertCol(where: 'before' | 'after') {
+  checkpointHistory();
   const ctx = tableContext();
   if (!ctx || ctx.col < 0) return;
   const {table, row, wrap, col} = ctx;
@@ -1033,6 +1333,7 @@ function tableInsertCol(where: 'before' | 'after') {
 }
 
 function tableDeleteCol() {
+  checkpointHistory();
   const ctx = tableContext();
   if (!ctx || ctx.col < 0) return;
   const {table, row, wrap, col} = ctx;
@@ -1050,8 +1351,25 @@ function tableDeleteCol() {
   focusTableCell(row.cells[at] as HTMLElement);
 }
 
+/** 设置当前列的对齐方式（写进单元格 inline style，序列化时回写成 :--- / :---: / ---:）。 */
+function tableAlign(align: 'left' | 'center' | 'right') {
+  checkpointHistory();
+  const ctx = tableContext();
+  if (!ctx || ctx.col < 0) return;
+  const {table, wrap, col} = ctx;
+  for (const target of Array.from(table.rows)) {
+    const cell = target.cells[col] as HTMLElement | undefined;
+    if (!cell) continue;
+    if (align === 'left') cell.style.textAlign = 'left';
+    else cell.style.textAlign = align;
+  }
+  markDirty(wrap);
+  emitNow();
+}
+
 function onScroll() {
   if (tableTools.value.open && activeCell?.isConnected) positionTableTools(activeCell);
+  emit('scroll');
 }
 
 /** 块首退格：空块直接删掉；有内容就并到上一块末尾。上一块是代码/表格/分割线时吞掉按键。 */
@@ -1195,6 +1513,7 @@ function handleDelete(event: KeyboardEvent): boolean {
 }
 
 function indentListItem(): boolean {
+  checkpointHistory();
   const li = closestTag(currentRange()?.startContainer ?? null, 'LI');
   const list = li?.parentElement;
   const prev = li?.previousElementSibling;
@@ -1210,6 +1529,7 @@ function indentListItem(): boolean {
 }
 
 function outdentListItem(): boolean {
+  checkpointHistory();
   const li = closestTag(currentRange()?.startContainer ?? null, 'LI');
   const list = li?.parentElement;
   const parentLi = list?.closest('li');
@@ -1226,6 +1546,22 @@ function onKeydown(event: KeyboardEvent) {
   const key = event.key.toLowerCase();
 
   if (mod && !event.altKey) {
+    if (key === 'z') {
+      event.preventDefault();
+      if (event.shiftKey) redo();
+      else undo();
+      return;
+    }
+    if (!event.shiftKey && key === 'y') {
+      event.preventDefault();
+      redo();
+      return;
+    }
+    if (!event.shiftKey && key === 'f') {
+      event.preventDefault();
+      emit('command', 'find');
+      return;
+    }
     if (key === 's') {
       event.preventDefault();
       emit('command', event.shiftKey ? 'save-as' : 'save');
@@ -1252,18 +1588,22 @@ function onKeydown(event: KeyboardEvent) {
   }
 
   if (event.key === 'Enter' && !event.shiftKey && !event.altKey) {
+    checkpointHistory();
     handleEnter(event);
     return;
   }
   if (event.key === 'Backspace') {
+    checkpointHistory();
     if (!handleInlineBackspace(event)) handleBackspace(event);
     return;
   }
   if (event.key === 'Delete') {
+    checkpointHistory();
     handleDelete(event);
     return;
   }
   if (event.key === 'Tab') {
+    checkpointHistory();
     if (closestTag(currentRange()?.startContainer ?? null, 'PRE')) {
       event.preventDefault();
       insertPlainText('  ');
@@ -1285,19 +1625,38 @@ function onKeydown(event: KeyboardEvent) {
 /* ============================ 命令：块格式 ============================ */
 
 function setHeading(level: number) {
-  const leaf = ensureLeaf();
-  if (!leaf) return;
+  checkpointHistory();
   const range = currentRange();
-  const start = range ? offsetWithin(leaf, range.startContainer, range.startOffset) : 0;
-  const end = range ? offsetWithin(leaf, range.endContainer, range.endOffset) : start;
-  const current = /^H[1-6]$/.test(leaf.tagName) ? Number(leaf.tagName[1]) : 0;
-  const next = level && current !== level ? level : 0;
-  const tag = next ? `h${next}` : 'p';
-  if (leaf.tagName.toLowerCase() === tag) return;
-  const replacement = document.createElement(tag);
-  replacement.innerHTML = leaf.innerHTML;
-  leaf.replaceWith(replacement);
-  placeCaret(replacement, start, end);
+  if (!range || !insideHost(range.startContainer)) return;
+  if (range.collapsed) ensureLeaf();
+  const active = currentRange();
+  if (!active) return;
+
+  const wraps = selectedTopWraps();
+  const leaves = selectionLeaves(active).filter(
+    leaf => /^(P|H[1-6])$/.test(leaf.tagName) && !leaf.closest('.wb-fence, table'),
+  );
+  if (!leaves.length) return;
+
+  // 全是目标级别标题时再按一次回正文，否则统一设成目标级别（跨块选区对所有命中段落生效）
+  const allAtLevel = level > 0 && leaves.every(leaf => leaf.tagName === `H${level}`);
+  const target = !level || allAtLevel ? 'p' : `h${level}`;
+  if (leaves.every(leaf => leaf.tagName.toLowerCase() === target)) return;
+
+  const saved = hostSelectionOffsets();
+  for (const leaf of leaves) {
+    if (leaf.tagName.toLowerCase() === target) continue;
+    const replacement = document.createElement(target);
+    while (leaf.firstChild) replacement.appendChild(leaf.firstChild);
+    leaf.replaceWith(replacement);
+    const wrap = closestWrap(replacement);
+    if (wrap && wrap.querySelectorAll(':scope > p, :scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > h5, :scope > h6').length === 1) {
+      wrap.dataset.kind = target;
+    }
+  }
+  // 还没被标记的块也要回写（MutationObserver 之外显式标脏，保证保存不丢）
+  for (const wrap of wraps) dirtyBlocks.add(wrap);
+  restoreSelectionOffsets(saved.start, saved.end);
   emitNow();
 }
 
@@ -1332,23 +1691,70 @@ function wrapperParagraphs(wrap: HTMLElement): HTMLElement[] {
   return out;
 }
 
-function toggleList(kind: 'ul' | 'ol' | 'task') {
-  const range = currentRange();
-  const wrap = closestWrap(range?.startContainer ?? null) ?? ensureWrapAtEnd();
-  if (!wrap) return;
-  const existing = wrap.querySelector(':scope > ul, :scope > ol');
+function listKindOf(wrap: HTMLElement): '' | 'ul' | 'ol' | 'task' {
+  const list = wrap.querySelector<HTMLElement>(':scope > ul, :scope > ol');
+  if (!list) return '';
+  if (list.tagName === 'OL') return 'ol';
+  return list.querySelector(':scope > li > .wb-check') ? 'task' : 'ul';
+}
+
+/** 代码块、表格、分隔线这类复杂块不参与列表/引用转换，避免把结构塞进 li/blockquote 里写坏。 */
+function isSimpleListWrap(wrap: HTMLElement): boolean {
+  return !wrap.querySelector(':scope > .wb-fence, :scope > .md-table-wrap, :scope > table, :scope > hr, :scope > blockquote');
+}
+
+function isSimpleQuoteWrap(wrap: HTMLElement): boolean {
+  return !wrap.querySelector(':scope > .wb-fence, :scope > .md-table-wrap, :scope > table, :scope > hr');
+}
+
+function unwrapListWrap(wrap: HTMLElement) {
+  const paragraphs = wrapperParagraphs(wrap);
+  wrap.innerHTML = '';
+  if (paragraphs.length) for (const para of paragraphs) wrap.appendChild(para);
+  else wrap.innerHTML = '<p><br></p>';
+  wrap.dataset.kind = 'p';
+}
+
+/** 把一个块设成指定列表类型；已有列表只换标签/勾选框，不丢原项结构。 */
+function setListKindOnWrap(wrap: HTMLElement, kind: 'ul' | 'ol' | 'task') {
+  const existing = wrap.querySelector<HTMLElement>(':scope > ul, :scope > ol');
+  const targetTag = kind === 'ol' ? 'OL' : 'UL';
   if (existing) {
-    const paragraphs = wrapperParagraphs(wrap);
-    wrap.innerHTML = '';
-    for (const para of paragraphs) wrap.appendChild(para);
-    if (paragraphs[0]) placeCaretAtEnd(paragraphs[0]);
-    emitNow();
+    let list = existing;
+    if (list.tagName !== targetTag) {
+      const replacement = document.createElement(targetTag.toLowerCase());
+      while (list.firstChild) replacement.appendChild(list.firstChild);
+      list.replaceWith(replacement);
+      list = replacement;
+    }
+    for (const li of Array.from(list.children).filter(el => el.tagName === 'LI') as HTMLElement[]) {
+      let check = li.querySelector<HTMLElement>(':scope > .wb-check');
+      if (kind === 'task') {
+        li.classList.add('wb-task');
+        if (!check) {
+          check = document.createElement('span');
+          check.className = 'wb-check';
+          check.contentEditable = 'false';
+          check.setAttribute('data-checked', '0');
+          li.prepend(check);
+        }
+      } else {
+        li.classList.remove('wb-task');
+        check?.remove();
+      }
+    }
+    wrap.dataset.kind = 'list';
     return;
   }
-  const sources = Array.from(wrap.children) as HTMLElement[];
+
   const list = document.createElement(kind === 'ol' ? 'ol' : 'ul');
-  const seeds = sources.length ? sources : [document.createElement('p')];
-  for (const node of seeds) {
+  const sources = Array.from(wrap.children) as HTMLElement[];
+  if (!sources.length) sources.push(document.createElement('p'));
+  for (const node of sources) {
+    if (node.tagName === 'UL' || node.tagName === 'OL') {
+      while (node.firstChild) list.appendChild(node.firstChild);
+      continue;
+    }
     const li = document.createElement('li');
     if (kind === 'task') {
       li.classList.add('wb-task');
@@ -1358,46 +1764,98 @@ function toggleList(kind: 'ul' | 'ol' | 'task') {
       check.setAttribute('data-checked', '0');
       li.appendChild(check);
     }
-    while (node.firstChild) li.appendChild(node.firstChild);
+    if (/^(P|H[1-6])$/.test(node.tagName)) {
+      while (node.firstChild) li.appendChild(node.firstChild);
+    } else {
+      li.appendChild(node);
+    }
+    if (!li.textContent && !li.querySelector('img, br')) li.innerHTML += '<br>';
     list.appendChild(li);
   }
   wrap.innerHTML = '';
   wrap.appendChild(list);
-  const first = list.querySelector('li');
-  if (first) placeCaretAtEnd(first as HTMLElement);
+  wrap.dataset.kind = 'list';
+}
+
+function toggleList(kind: 'ul' | 'ol' | 'task') {
+  checkpointHistory();
+  const range = currentRange();
+  if (!range || !insideHost(range.startContainer)) return;
+  let wraps = selectedTopWraps();
+  if (!wraps.length) {
+    const fallback = ensureWrapAtEnd();
+    if (fallback) wraps = [fallback];
+  }
+  const eligible = wraps.filter(isSimpleListWrap);
+  if (!eligible.length) return;
+
+  const saved = hostSelectionOffsets();
+  const allSame = eligible.every(wrap => listKindOf(wrap) === kind);
+  for (const wrap of eligible) {
+    if (allSame) unwrapListWrap(wrap);
+    else if (listKindOf(wrap) !== kind) setListKindOnWrap(wrap, kind);
+  }
+  restoreSelectionOffsets(saved.start, saved.end);
   emitNow();
 }
 
-function toggleQuote() {
-  const wrap = closestWrap(currentRange()?.startContainer ?? null) ?? ensureWrapAtEnd();
-  if (!wrap) return;
-  const existing = wrap.querySelector(':scope > blockquote');
-  if (existing) {
-    const paragraphs = Array.from(existing.querySelectorAll('p')) as HTMLElement[];
-    wrap.innerHTML = '';
-    if (paragraphs.length) for (const para of paragraphs) wrap.appendChild(para);
-    else wrap.innerHTML = '<p><br></p>';
-    const first = wrap.querySelector('p');
-    if (first) placeCaretAtEnd(first as HTMLElement);
-    emitNow();
-    return;
-  }
+/** 已有引用里的直接子块搬回块外；不丢列表/代码等非段落子块。 */
+function unwrapQuoteWrap(wrap: HTMLElement) {
+  const existing = wrap.querySelector<HTMLElement>(':scope > blockquote');
+  if (!existing) return;
+  const nodes = Array.from(existing.childNodes);
+  wrap.innerHTML = '';
+  for (const node of nodes) wrap.appendChild(node);
+  if (!wrap.children.length) wrap.innerHTML = '<p><br></p>';
+  wrap.dataset.kind = 'quote';
+}
+
+function wrapQuoteWrap(wrap: HTMLElement) {
   const quote = document.createElement('blockquote');
   quote.className = 'md-quote';
+  let inline: Node[] = [];
+  const flushInline = () => {
+    if (!inline.length) return;
+    const para = document.createElement('p');
+    for (const node of inline) para.appendChild(node);
+    if (!para.childNodes.length) para.innerHTML = '<br>';
+    quote.appendChild(para);
+    inline = [];
+  };
   for (const node of Array.from(wrap.childNodes)) {
     if (node.nodeType === 1 && /^(P|H[1-6]|UL|OL|PRE)$/.test((node as HTMLElement).tagName)) {
+      flushInline();
       quote.appendChild(node);
     } else {
-      const para = document.createElement('p');
-      para.appendChild(node);
-      quote.appendChild(para);
+      inline.push(node);
     }
   }
+  flushInline();
   if (!quote.querySelector('p, ul, ol, pre')) quote.innerHTML = '<p><br></p>';
   wrap.innerHTML = '';
   wrap.appendChild(quote);
-  const first = quote.querySelector('p');
-  if (first) placeCaretAtEnd(first as HTMLElement);
+  wrap.dataset.kind = 'quote';
+}
+
+function toggleQuote() {
+  checkpointHistory();
+  const range = currentRange();
+  if (!range || !insideHost(range.startContainer)) return;
+  let wraps = selectedTopWraps();
+  if (!wraps.length) {
+    const fallback = ensureWrapAtEnd();
+    if (fallback) wraps = [fallback];
+  }
+  const eligible = wraps.filter(isSimpleQuoteWrap);
+  if (!eligible.length) return;
+
+  const saved = hostSelectionOffsets();
+  const allQuoted = eligible.every(wrap => !!wrap.querySelector(':scope > blockquote'));
+  for (const wrap of eligible) {
+    if (allQuoted) unwrapQuoteWrap(wrap);
+    else if (!wrap.querySelector(':scope > blockquote')) wrapQuoteWrap(wrap);
+  }
+  restoreSelectionOffsets(saved.start, saved.end);
   emitNow();
 }
 
@@ -1413,11 +1871,61 @@ function unwrap(el: HTMLElement) {
   parent.removeChild(el);
 }
 
+function wrapInlineRange(seg: Range, kind: 'bold' | 'italic' | 'strike' | 'mark' | 'code'): HTMLElement | null {
+  const probe = seg.cloneContents();
+  if (hasBlockInside(probe)) return null;
+  const node = document.createElement(MAKE_OF[kind]);
+  markInlineNode(node);
+  try {
+    seg.surroundContents(node);
+  } catch {
+    const frag = seg.extractContents();
+    node.appendChild(frag);
+    seg.insertNode(node);
+  }
+  return node;
+}
+
 function toggleInline(kind: 'bold' | 'italic' | 'strike' | 'mark' | 'code') {
+  checkpointHistory();
   const range = currentRange();
   if (!range || !insideHost(range.startContainer)) return;
   const hostEl = host.value;
   if (!hostEl) return;
+
+  const leaves = selectionLeaves(range);
+  // 跨块 / 跨多个叶子：拆成每块内的一段分别套格式，不要把块级节点塞进行内标签
+  if (!range.collapsed && leaves.length > 1) {
+    const tag = TAG_OF[kind];
+    const saved = hostSelectionOffsets();
+    const segs = leaves
+      .map(leaf => ({leaf, seg: leafSegment(leaf, range)}))
+      .filter((item): item is {leaf: HTMLElement; seg: Range} => !!item.seg);
+    if (!segs.length) return;
+
+    const allWrapped = segs.every(({leaf, seg}) => segmentInTag(seg, tag, leaf));
+    if (allWrapped) {
+      const targets = new Set<HTMLElement>();
+      for (const {leaf} of segs) {
+        for (const el of Array.from(leaf.querySelectorAll<HTMLElement>(tag.toLowerCase()))) {
+          try {
+            if (range.intersectsNode(el)) targets.add(el);
+          } catch { /* 已脱离文档的节点忽略 */ }
+        }
+      }
+      for (const el of Array.from(targets)) if (el.isConnected) unwrap(el);
+    } else {
+      for (const {leaf, seg} of segs) wrapInlineRange(seg, kind);
+    }
+    for (const {leaf} of segs) {
+      const wrap = closestWrap(leaf);
+      if (wrap) dirtyBlocks.add(wrap);
+    }
+    restoreSelectionOffsets(saved.start, saved.end);
+    emitNow();
+    return;
+  }
+
   const target = closestTag(range.startContainer, TAG_OF[kind]);
   if (target) {
     const start = offsetWithin(target.parentElement as HTMLElement, range.startContainer, range.startOffset);
@@ -1441,12 +1949,14 @@ function toggleInline(kind: 'bold' | 'italic' | 'strike' | 'mark' | 'code') {
     scheduleEmit();
     return;
   }
+  if (hasBlockInside(range.cloneContents())) return;
   const node = document.createElement(MAKE_OF[kind]);
   markInlineNode(node);
   try {
     range.surroundContents(node);
   } catch {
-    node.appendChild(range.extractContents());
+    const frag = range.extractContents();
+    node.appendChild(frag);
     range.insertNode(node);
   }
   const inner = document.createRange();
@@ -1454,6 +1964,7 @@ function toggleInline(kind: 'bold' | 'italic' | 'strike' | 'mark' | 'code') {
   const sel = selection();
   sel?.removeAllRanges();
   sel?.addRange(inner);
+  markDirty(node);
   emitNow();
 }
 
@@ -1463,7 +1974,7 @@ function ensureWrapAtEnd(): HTMLElement | null {
   const el = host.value;
   if (!el) return null;
   if (el.lastElementChild) return el.lastElementChild as HTMLElement;
-  const wrap = renderBlockElement('');
+  const wrap = renderBlockElement('', mdRenderOptions());
   meta.set(wrap, {src: '', sep: '\n'});
   el.appendChild(wrap);
   return wrap;
@@ -1479,6 +1990,7 @@ function insertBlockAfter(wrap: HTMLElement, node: HTMLElement) {
 }
 
 function insertTable() {
+  checkpointHistory();
   const range = currentRange();
   const wrap = closestWrap(range?.startContainer ?? null) ?? ensureWrapAtEnd();
   if (!wrap) return;
@@ -1492,6 +2004,7 @@ function insertTable() {
 }
 
 function insertCodeBlock() {
+  checkpointHistory();
   const range = currentRange();
   const wrap = closestWrap(range?.startContainer ?? null) ?? ensureWrapAtEnd();
   if (!wrap) return;
@@ -1505,6 +2018,7 @@ function insertCodeBlock() {
 }
 
 function insertHr() {
+  checkpointHistory();
   const range = currentRange();
   const wrap = closestWrap(range?.startContainer ?? null) ?? ensureWrapAtEnd();
   if (!wrap) return;
@@ -1522,6 +2036,7 @@ function insertHr() {
 }
 
 function insertImage(rel: string) {
+  checkpointHistory();
   const range = currentRange() ?? (() => {
     const el = host.value;
     if (!el) return null;
@@ -1581,6 +2096,7 @@ function closeLink() {
 }
 
 function insertLink() {
+  checkpointHistory();
   const range = currentRange();
   if (!range || !insideHost(range.startContainer)) return;
   let anchor = closestTag(range.startContainer, 'A') as HTMLAnchorElement | null;
@@ -1615,6 +2131,7 @@ function insertLink() {
 }
 
 function applyLink() {
+  checkpointHistory();
   if (!linkAnchor) {
     closeLink();
     return;
@@ -1633,6 +2150,7 @@ function applyLink() {
 }
 
 function removeLink() {
+  checkpointHistory();
   const anchor = linkAnchor;
   const parentEl = anchor?.parentElement as HTMLElement | null;
   if (anchor && parentEl) {
@@ -1762,6 +2280,185 @@ function onSelectionChange() {
   updateTableTools();
 }
 
+/* ============================ 查找 / 替换 ============================ */
+
+const SEARCH_LEAF_SELECTOR = 'p, h1, h2, h3, h4, h5, h6, li, td, th';
+const SEARCH_SKIP_SELECTOR = '.wb-ghost, .wb-fence-bar, .wb-check, .wb-math-preview, .wb-mermaid-preview, .md-math-inline, .md-fn-ref';
+
+interface SearchPiece {node: Text; start: number; len: number}
+interface SearchLeaf {el: HTMLElement; text: string; pieces: SearchPiece[]}
+interface SearchMatch {leaf: SearchLeaf; start: number; end: number; range: Range}
+
+function searchLeaves(): SearchLeaf[] {
+  const el = host.value;
+  if (!el) return [];
+  const out: SearchLeaf[] = [];
+  for (const leaf of Array.from(el.querySelectorAll<HTMLElement>(SEARCH_LEAF_SELECTOR))) {
+    if (leaf.closest('.wb-fence')) continue;
+    const pieces: SearchPiece[] = [];
+    let text = '';
+    const walk = (node: Node) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const t = node as Text;
+        if (!t.data) return;
+        pieces.push({node: t, start: text.length, len: t.data.length});
+        text += t.data;
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      const child = node as HTMLElement;
+      if (child.matches(SEARCH_SKIP_SELECTOR) || child.matches('ul, ol')) return;
+      if (child.tagName === 'BR') {
+        text += ' ';
+        return;
+      }
+      for (const sub of Array.from(child.childNodes)) walk(sub);
+    };
+    for (const child of Array.from(leaf.childNodes)) walk(child);
+    if (text) out.push({el: leaf, text, pieces});
+  }
+  return out;
+}
+
+function searchPointAt(leaf: SearchLeaf, index: number): {node: Node; offset: number} | null {
+  if (!leaf.pieces.length) return null;
+  const clamped = Math.max(0, Math.min(leaf.text.length, index));
+  for (const piece of leaf.pieces) {
+    if (clamped <= piece.start + piece.len) return {node: piece.node, offset: Math.max(0, clamped - piece.start)};
+  }
+  const last = leaf.pieces[leaf.pieces.length - 1];
+  return {node: last.node, offset: last.len};
+}
+
+function searchRange(leaf: SearchLeaf, start: number, end: number): Range | null {
+  const a = searchPointAt(leaf, start);
+  const b = searchPointAt(leaf, end);
+  if (!a || !b) return null;
+  const range = document.createRange();
+  try {
+    range.setStart(a.node, a.offset);
+    range.setEnd(b.node, b.offset);
+  } catch {
+    return null;
+  }
+  return range;
+}
+
+function collectSearchMatches(query: string, caseSensitive: boolean): SearchMatch[] {
+  if (!query) return [];
+  const needle = caseSensitive ? query : query.toLowerCase();
+  const matches: SearchMatch[] = [];
+  for (const leaf of searchLeaves()) {
+    const hay = caseSensitive ? leaf.text : leaf.text.toLowerCase();
+    let from = 0;
+    while (from <= hay.length - needle.length) {
+      const idx = hay.indexOf(needle, from);
+      if (idx < 0) break;
+      const range = searchRange(leaf, idx, idx + needle.length);
+      if (range) matches.push({leaf, start: idx, end: idx + needle.length, range});
+      from = idx + Math.max(1, needle.length);
+    }
+  }
+  return matches;
+}
+
+function sameRange(a: Range, b: Range): boolean {
+  try {
+    return a.compareBoundaryPoints(Range.START_TO_START, b) === 0 && a.compareBoundaryPoints(Range.END_TO_END, b) === 0;
+  } catch {
+    return false;
+  }
+}
+
+function scrollMatchIntoView(match: SearchMatch) {
+  match.leaf.el.scrollIntoView({block: 'center', behavior: 'smooth'});
+}
+
+function findNext(query: string, caseSensitive: boolean, backwards: boolean): {found: boolean; current: number; total: number} {
+  const matches = collectSearchMatches(query, caseSensitive);
+  if (!matches.length) return {found: false, current: 0, total: 0};
+  const sel = currentRange();
+  let index = -1;
+  let exact = -1;
+  if (sel && insideHost(sel.startContainer)) {
+    exact = matches.findIndex(match => sameRange(match.range, sel));
+    if (exact >= 0) {
+      index = backwards ? exact - 1 : exact + 1;
+    } else if (backwards) {
+      for (let i = matches.length - 1; i >= 0; i -= 1) {
+        if (matches[i].range.compareBoundaryPoints(Range.START_TO_START, sel) <= 0) {
+          index = i;
+          break;
+        }
+      }
+      if (index < 0) index = matches.length - 1;
+    } else {
+      for (let i = 0; i < matches.length; i += 1) {
+        if (matches[i].range.compareBoundaryPoints(Range.START_TO_START, sel) >= 0) {
+          index = i;
+          break;
+        }
+      }
+      if (index < 0) index = 0;
+    }
+  }
+  if (index < 0) index = backwards ? matches.length - 1 : 0;
+  if (exact < 0) index = (index + matches.length) % matches.length;
+  else index = ((index % matches.length) + matches.length) % matches.length;
+
+  const chosen = matches[index];
+  host.value?.focus({preventScroll: true});
+  const selectionNow = selection();
+  selectionNow?.removeAllRanges();
+  selectionNow?.addRange(chosen.range.cloneRange());
+  scrollMatchIntoView(chosen);
+  return {found: true, current: index + 1, total: matches.length};
+}
+
+function replaceRangeWithText(range: Range, replacement: string) {
+  range.deleteContents();
+  if (!replacement) return;
+  const parts = replacement.replace(/\r\n?/g, '\n').split('\n');
+  const fragment = document.createDocumentFragment();
+  parts.forEach((line, index) => {
+    if (index) fragment.appendChild(document.createElement('br'));
+    if (line) fragment.appendChild(document.createTextNode(line));
+  });
+  range.insertNode(fragment);
+}
+
+function replaceCurrent(query: string, replacement: string, caseSensitive: boolean): {replaced: boolean; found: boolean; current: number; total: number} {
+  const matches = collectSearchMatches(query, caseSensitive);
+  if (!matches.length) return {replaced: false, found: false, current: 0, total: 0};
+  const sel = currentRange();
+  const target = sel ? matches.find(match => sameRange(match.range, sel)) : undefined;
+  let replaced = false;
+  if (target) {
+    checkpointHistory();
+    const wrap = closestWrap(target.leaf.el);
+    if (wrap) dirtyBlocks.add(wrap);
+    replaceRangeWithText(target.range, replacement);
+    replaced = true;
+    emitNow();
+  }
+  const next = findNext(query, caseSensitive, false);
+  return {replaced, ...next};
+}
+
+function replaceAllInDoc(query: string, replacement: string, caseSensitive: boolean): number {
+  const matches = collectSearchMatches(query, caseSensitive);
+  if (!matches.length) return 0;
+  checkpointHistory();
+  for (let i = matches.length - 1; i >= 0; i -= 1) {
+    const match = matches[i];
+    const wrap = closestWrap(match.leaf.el);
+    if (wrap) dirtyBlocks.add(wrap);
+    replaceRangeWithText(match.range, replacement);
+  }
+  emitNow();
+  return matches.length;
+}
+
 /* ============================ 对外 API ============================ */
 
 function flush(): string {
@@ -1781,10 +2478,29 @@ function scrollToHeading(id: string) {
   pane.scrollTo({top: Math.max(0, offset - 12), behavior: 'smooth'});
 }
 
+/** 视口顶部所在的标题 id（大纲高亮 / 模式切换定位用）；没有标题时返回空串 */
+function activeHeadingId(): string {
+  const pane = scrollEl.value;
+  const el = host.value;
+  if (!pane || !el) return '';
+  const heads = Array.from(el.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6'));
+  if (!heads.length) return '';
+  // 滚到底部时直接高亮最后一个标题（末尾小节内容较短时，标题到不了视口顶部）
+  if (pane.scrollHeight > pane.clientHeight + 2 && pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 2) return heads[heads.length - 1].id || '';
+  const top = pane.getBoundingClientRect().top + 24;
+  let active = heads[0].id || '';
+  for (const head of heads) {
+    if (head.getBoundingClientRect().top <= top) active = head.id || active;
+    else break;
+  }
+  return active;
+}
+
 defineExpose({
   flush,
   focusEditor,
   scrollToHeading,
+  activeHeadingId,
   setHeading,
   toggleInline,
   toggleList,
@@ -1794,9 +2510,25 @@ defineExpose({
   insertHr,
   insertLink,
   insertImage,
+  undo,
+  redo,
+  findNext,
+  replaceCurrent,
+  replaceAllInDoc,
 });
 
 /* ============================ 生命周期 ============================ */
+
+watch(
+  () => [mdPrefs.ext.mermaid, mdPrefs.ext.math, mdPrefs.ext.footnotes, mdPrefs.ext.highlight],
+  () => {
+    const el = host.value;
+    if (!el) return;
+    const text = currentText();
+    lastEmitted = text;
+    render(text);
+  },
+);
 
 watch(
   () => props.modelValue,
@@ -1807,29 +2539,29 @@ watch(
       return;
     }
     render(value);
+    setHistoryFromCurrent(0, 0);
   },
 );
 
 onMounted(() => {
   render(props.modelValue);
+  historyReady = true;
+  setHistoryFromCurrent(0, 0);
   document.addEventListener('selectionchange', onSelectionChange);
   if (host.value) {
     observer = new MutationObserver(handleMutations);
     observer.observe(host.value, {childList: true, subtree: true, characterData: true});
   }
   themeObserver = new MutationObserver(() => {
-    syncMdThemeAttrs();
     if (host.value?.querySelector('.wb-mermaid')) void refreshMermaid();
-    if (host.value?.querySelector('.wb-math')) void refreshMath();
   });
-  themeObserver.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ['data-theme', 'data-md-theme', 'data-md-dark'],
-  });
+  themeObserver.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
 });
 
 onBeforeUnmount(() => {
   clearTimeout(emitTimer);
+  clearTimeout(historyTimer);
+  historyReady = false;
   observer?.disconnect();
   observer = null;
   themeObserver?.disconnect();
@@ -1846,6 +2578,7 @@ onBeforeUnmount(() => {
       contenteditable="true"
       spellcheck="false"
       @input="onInput"
+      @beforeinput="onBeforeInput"
       @keydown="onKeydown"
       @paste="onPaste"
       @click="onClick"
@@ -1881,6 +2614,9 @@ onBeforeUnmount(() => {
       <button type="button" title="右侧插入列" @click="tableInsertCol('after')">→列</button>
       <button type="button" title="删除当前行" @click="tableDeleteRow">删行</button>
       <button type="button" title="删除当前列" @click="tableDeleteCol">删列</button>
+      <button type="button" title="当前列左对齐" @click="tableAlign('left')">左</button>
+      <button type="button" title="当前列居中" @click="tableAlign('center')">中</button>
+      <button type="button" title="当前列右对齐" @click="tableAlign('right')">右</button>
     </div>
   </div>
 </template>
@@ -1898,11 +2634,14 @@ onBeforeUnmount(() => {
 
 .wb-host {
   min-height: 100%;
-  max-width: 760px;
+  max-width: var(--md-width, 760px);
   margin: 0 auto;
-  padding: var(--wb-pad-top) 30px 40vh;
+  padding: var(--wb-pad-top) var(--md-padding-x, 30px) 40vh;
   outline: none;
   caret-color: var(--brand);
+  font-family: var(--md-font, inherit);
+  font-size: var(--md-font-size, 14px);
+  line-height: var(--md-line-height, 1.85);
 }
 
 .wb-host:focus {
@@ -1942,17 +2681,18 @@ onBeforeUnmount(() => {
 /* ---------- 代码块（innerHTML 插入的节点拿不到 scoped 属性，必须 :deep） ---------- */
 .wb-host :deep(.wb-fence) {
   margin: .9em 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--md-fence-line, var(--line));
   border-radius: 10px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--canvas) 70%, var(--surface));
+  background: var(--md-fence-bg, color-mix(in srgb, var(--canvas) 70%, var(--surface)));
 }
 
 .wb-host :deep(.wb-fence-bar) {
   display: flex;
   align-items: center;
   padding: 5px 12px;
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 74%, transparent);
+  border-bottom: 1px solid var(--md-fence-line, color-mix(in srgb, var(--line) 74%, transparent));
+  background: var(--md-fence-bar, transparent);
   font-size: 10px;
   letter-spacing: .06em;
   text-transform: uppercase;
