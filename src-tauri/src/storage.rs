@@ -103,6 +103,11 @@ impl TaskStore {
     pub fn clear_tasks(&self) -> Result<(), String> {
         self.0.lock().map_err(|e| e.to_string())?.execute("DELETE FROM tasks", []).map(|_| ()).map_err(|e| e.to_string())
     }
+
+    /// 暴露底层连接，供 API Studio 等模块复用同一 SQLite 连接，避免多连接锁竞争。
+    pub fn shared_connection(&self) -> Arc<Mutex<Connection>> {
+        self.0.clone()
+    }
 }
 
 fn row_task(row: &rusqlite::Row<'_>) -> rusqlite::Result<Task> {

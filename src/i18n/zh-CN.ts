@@ -99,7 +99,8 @@ export default {
     'text-dedupe': { name: '文本去重', description: '快速去除重复行并整理文本' },
     'text-json': { name: 'JSON 工具', description: '美化、压缩并校验 JSON，支持保存文件' },
     'text-compare': { name: '文本比较', description: '左右对照，找出两份文本的差异' },
-    'text-replace': { name: '批量查找替换', description: '在文本中批量查找和替换' }
+    'text-replace': { name: '批量查找替换', description: '在文本中批量查找和替换' },
+    'api-studio': { name: 'API Studio', description: '接口调试工作台：请求管理、环境变量、变量替换与历史记录' }
   },
 
   search: {

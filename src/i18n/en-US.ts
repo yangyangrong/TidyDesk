@@ -99,7 +99,8 @@ export default {
     'text-dedupe': { name: 'Dedupe text', description: 'Remove duplicate lines and tidy the text' },
     'text-json': { name: 'JSON tools', description: 'Format, minify and validate JSON, then save it' },
     'text-compare': { name: 'Compare text', description: 'Compare two texts side by side and spot the differences' },
-    'text-replace': { name: 'Find and replace', description: 'Batch find and replace text' }
+    'text-replace': { name: 'Find and replace', description: 'Batch find and replace text' },
+    'api-studio': { name: 'API Studio', description: 'API debugging workbench: request management, environments, variables and history' }
   },
 
   search: {

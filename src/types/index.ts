@@ -31,6 +31,7 @@ export type ToolId =
     | 'pdf-merge' | 'pdf-split'
     | 'excel-merge' | 'csv-clean'
     | 'text-dedupe' | 'text-replace'
+    | 'api-studio'
     | 'tasks' | 'about';
 
 /** 第一版执行器：Rust 直接处理 / Python Sidecar 处理。 */

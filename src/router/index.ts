@@ -72,6 +72,11 @@ export default createRouter({
                 name: 'tool-image-portrait-bg',
                 component: () => import('../views/PortraitBgView.vue')
             },
+            {
+                path: 'tool/api-studio',
+                name: 'tool-api-studio',
+                component: () => import('../views/ApiStudioView.vue')
+            },
             {path: 'tool/:id', name: 'tool', component: () => import('../views/RenameView.vue')},
 
             /* 任务中心：正在运行 / 执行历史 / 失败任务 / 任务详情 */

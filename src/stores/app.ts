@@ -35,7 +35,8 @@ const iconByTool: Record<string, string> = {
     'excel-merge': 'table',
     'csv-clean': 'table',
     'text-dedupe': 'text',
-    'text-replace': 'text'
+    'text-replace': 'text',
+    'api-studio': 'code'
 };
 
 export const useAppStore = defineStore('app', () => {

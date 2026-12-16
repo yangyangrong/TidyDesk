@@ -16,6 +16,7 @@ mod markdown;
 mod text_compare;
 mod text_dedupe;
 mod text_json;
+mod api_studio;
 use tauri::{Emitter, Manager};
 
 /* 说明：批量重命名等会改动文件的操作已全部迁入 task.rs 的统一执行器，
@@ -60,7 +61,11 @@ pub fn run(){
   .setup(|app| {
    let db_path = app.path().app_data_dir()?.join("tidydesk.sqlite3");
    let store = storage::TaskStore::open(&db_path).map_err(std::io::Error::other)?;
+   // API Studio 与任务中心共用同一 SQLite 连接；api_studio 迁移在建表时幂等执行。
+   let api_store = api_studio::store::ApiStore::new(store.shared_connection()).map_err(std::io::Error::other)?;
    app.manage(store);
+   app.manage(api_store);
+   app.manage(api_studio::commands::ApiRuntime::new());
    // 启动参数里的 .md 文件（Windows / Linux 文件关联双击）
    let mut initial: Vec<String> = Vec::new();
    for arg in std::env::args().skip(1) {
@@ -92,6 +97,13 @@ pub fn run(){
    text_dedupe::preview_dedupe_text,text_dedupe::preview_dedupe_file,
    text_json::preview_json_text,text_json::preview_json_file,text_json::export_json_text,
    text_compare::compare_texts,text_compare::compare_files,text_compare::export_compare_report,
+   api_studio::commands::api_list_collections,api_studio::commands::api_create_collection,api_studio::commands::api_update_collection,api_studio::commands::api_delete_collection,
+   api_studio::commands::api_list_folders,api_studio::commands::api_create_folder,api_studio::commands::api_update_folder,api_studio::commands::api_delete_folder,
+   api_studio::commands::api_list_requests,api_studio::commands::api_get_request,api_studio::commands::api_create_request,api_studio::commands::api_update_request,api_studio::commands::api_delete_request,
+   api_studio::commands::api_list_environments,api_studio::commands::api_create_environment,api_studio::commands::api_update_environment,api_studio::commands::api_activate_environment,api_studio::commands::api_delete_environment,
+   api_studio::commands::api_list_variables,api_studio::commands::api_list_variables_for_scope,api_studio::commands::api_create_variable,api_studio::commands::api_update_variable,api_studio::commands::api_delete_variable,
+   api_studio::commands::api_resolve_request,api_studio::commands::api_execute_request,api_studio::commands::api_cancel_request,api_studio::commands::api_active_requests,
+   api_studio::commands::api_list_history,api_studio::commands::api_clear_history,api_studio::commands::api_probe_network,
    markdown::read_markdown,markdown::save_markdown,
    markdown::save_markdown_image,markdown::read_image_data_url,markdown::markdown_stamp
   ]);

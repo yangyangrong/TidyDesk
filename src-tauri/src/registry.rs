@@ -40,6 +40,12 @@ pub struct RegistrySnapshot {
 
 const FILE_IO: &[&str] = &["read-selected-files", "write-output-directory"];
 const READ_FILES: &[&str] = &["read-selected-files"];
+const NETWORK: &[&str] = &["network-request"];
+
+/// 即时交互型工具：不读写文件、不产生输出目录，因此不进统一任务中心，
+/// 也就没有 task_runner。它们通过普通原生命令直接提供服务（如 api-studio）。
+/// 这里的 id 必须真实存在且 task_runner 为空，由下方测试守护。
+const UI_ONLY_TOOLS: &[&str] = &["api-studio"];
 
 pub fn categories() -> Vec<ToolCategory> {
     vec![
@@ -70,6 +76,7 @@ pub fn tools() -> Vec<ToolManifest> {
         ToolManifest { id: "text-json", name_key: "tools.text-json.name", description_key: "tools.text-json.description", category_key: "text", view_key: "text-json", version: "1.0.0", source: "builtin", executor: "rust", task_runner: "text_json", enabled: true, capabilities: FILE_IO, aliases: &["json", "格式化", "美化", "压缩", "校验"] },
         ToolManifest { id: "text-compare", name_key: "tools.text-compare.name", description_key: "tools.text-compare.description", category_key: "text", view_key: "text-compare", version: "1.0.0", source: "builtin", executor: "rust", task_runner: "text_compare", enabled: true, capabilities: FILE_IO, aliases: &["比较", "对比", "diff", "compare"] },
         ToolManifest { id: "text-replace", name_key: "tools.text-replace.name", description_key: "tools.text-replace.description", category_key: "text", view_key: "text-replace", version: "1.0.0", source: "builtin", executor: "rust", task_runner: "", enabled: false, capabilities: FILE_IO, aliases: &["替换", "replace"] },
+        ToolManifest { id: "api-studio", name_key: "tools.api-studio.name", description_key: "tools.api-studio.description", category_key: "developer", view_key: "api-studio", version: "1.0.0", source: "builtin", executor: "rust", task_runner: "", enabled: true, capabilities: NETWORK, aliases: &["API Studio", "接口测试", "API 调试", "postman", "http", "请求调试"] },
     ]
 }
 
@@ -86,12 +93,24 @@ mod tests {
     use super::*;
 
     /// 架构红线：已启用的工具必须声明 task_runner，否则前端只能绕过任务中心直连原生命令。
+    /// 例外：UI_ONLY_TOOLS 是即时交互型工具（不读写文件、无输出目录），走普通命令。
     #[test]
     fn enabled_tools_must_declare_task_runner() {
         for tool in tools() {
-            if tool.enabled {
+            if tool.enabled && !UI_ONLY_TOOLS.contains(&tool.id) {
                 assert!(!tool.task_runner.is_empty(), "工具 {} 已启用但没有 task_runner", tool.id);
             }
+        }
+    }
+
+    /// UI_ONLY_TOOLS 的 id 必须真实存在、已启用、且 task_runner 确实为空，防止误配绕过红线。
+    #[test]
+    fn ui_only_tools_are_declared_and_runner_free() {
+        for id in UI_ONLY_TOOLS {
+            let tool = tools().into_iter().find(|t| t.id == *id)
+                .unwrap_or_else(|| panic!("UI 工具 {} 未在注册中心声明", id));
+            assert!(tool.enabled, "UI 工具 {} 必须处于启用状态", id);
+            assert!(tool.task_runner.is_empty(), "UI 工具 {} 不应声明 task_runner", id);
         }
     }
 
