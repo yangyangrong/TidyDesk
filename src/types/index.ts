@@ -51,6 +51,8 @@ export interface ToolInfo {
     aliases: string[];
     /** 规划字段：标记工具由哪种执行器承载，未标注的沿用现状。 */
     executor?: ExecutorKind;
+    /** 是否支持 TidyDesk 全局专注模式（入口由主布局统一渲染）。 */
+    supportsFocusMode?: boolean;
 }
 
 /* ============================ 文件项 ============================ */

@@ -46,6 +46,13 @@ export default {
     edition: 'Personal'
   },
 
+  focus: {
+    enter: 'Focus mode',
+    exit: 'Exit focus',
+    enterTooltip: 'Enter focus mode ({shortcut})',
+    exitTooltip: 'Exit focus mode ({shortcut})'
+  },
+
   groups: {
     file: 'File processing',
     image: 'Image processing',

@@ -26,6 +26,49 @@ function sha256(file) {
   });
 }
 
+/**
+ * 启动前清掉占用 1420 端口的残留 Vite 进程。
+ *
+ * tauri.conf.json 的 devUrl 固定为 http://localhost:1420，而 vite.config.ts 设了
+ * strictPort: true —— 端口被占就直接报错退出，不会自动换端口。上一次 dev server
+ * 若是被 Ctrl+C / 关窗口中断，npm→sh→node 子进程链经常回收不干净，留下一个仍在
+ * 监听 1420 的孤儿进程，下次启动必然撞车。
+ *
+ * 放在 predev（npm run dev 的必经钩子）里：双击启动脚本、终端手敲 npm run dev
+ * 都会先走这里。务必放在下面图标哈希的 process.exit(0) 之前，否则跳过图标生成时
+ * 这段清理也一起被跳过了。
+ */
+async function clearStaleDevServer() {
+  const port = 1420;
+  const pids = new Set();
+
+  if (process.platform === 'win32') {
+    const out = spawnSync('netstat', ['-ano', '-p', 'TCP'], {encoding: 'utf8', windowsHide: true}).stdout || '';
+    for (const line of out.split(/\r?\n/)) {
+      const m = line.match(new RegExp(`:${port}\\s+.*?\\s+LISTENING\\s+(\\d+)`));
+      if (m) pids.add(m[1]);
+    }
+  } else {
+    const out = spawnSync('lsof', [`-tiTCP:${port}`, '-sTCP:LISTEN'], {encoding: 'utf8'}).stdout || '';
+    for (const pid of out.trim().split(/\s+/)) {
+      if (/^\d+$/.test(pid)) pids.add(pid);
+    }
+  }
+
+  if (!pids.size) return;
+  console.log(`[dev] 清理占用端口 ${port} 的残留进程: ${[...pids].join(', ')}`);
+  for (const pid of pids) {
+    try { process.kill(Number(pid), 'SIGTERM'); } catch { /* 已退出 */ }
+  }
+  // 给 Vite 一点优雅退出的时间，仍存活则强制结束
+  await new Promise(resolve => setTimeout(resolve, 300));
+  for (const pid of pids) {
+    try { process.kill(Number(pid), 'SIGKILL'); } catch { /* 已退出 */ }
+  }
+}
+
+await clearStaleDevServer();
+
 const current = await sha256(source);
 let previous = '';
 try {

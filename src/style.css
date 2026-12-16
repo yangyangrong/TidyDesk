@@ -3596,3 +3596,150 @@ html[data-theme=dark] .md-doc .tok-num { color: #f0a76a; }
         word-break: break-word !important;
     }
 }
+
+/* ============================ 全局专注模式（Focus Mode） ============================ */
+/* 只切换全局布局：侧栏/顶栏保留 DOM，工具区域沿用原组件，不重建页面 */
+.window.focus-mode .sidebar,
+.window.focus-mode .topbar {
+    display: none
+}
+
+.window.focus-mode .main {
+    width: 100%;
+    min-width: 0
+}
+
+/* 给右上角悬浮退出按钮留出安全区，避免遮挡工具自身顶栏操作；
+   同时解除工具页 1300px 宽度上限并收紧边距，让工作区随窗口自适应铺满 */
+.window.focus-mode .page-content {
+    width: 100%;
+    max-width: none;
+    padding: 50px 20px 20px
+}
+
+.window.focus-mode .tool-page,
+.window.focus-mode .api-studio-page {
+    max-width: none;
+    width: 100%;
+    margin: 0
+}
+
+.window.focus-mode .md-bar {
+    padding-right: 178px
+}
+
+.window.focus-mode .md-focus-chip {
+    right: 178px
+}
+
+/* 高度自适应：工具页改为纵向 Flex，主工作网格撑满剩余高度，卡片随窗口拉伸 */
+.window.focus-mode .page-content.tool-page {
+    display: flex;
+    flex-direction: column;
+    min-height: 0
+}
+
+.window.focus-mode .tool-page > .tool-page-title,
+.window.focus-mode .tool-page > .stepper {
+    flex: 0 0 auto
+}
+
+.window.focus-mode .tool-page > .rename-grid,
+.window.focus-mode .tool-page > .dup-grid,
+.window.focus-mode .tool-page > .compress-grid,
+.window.focus-mode .tool-page > .remove-grid,
+.window.focus-mode .tool-page > .merge-grid,
+.window.focus-mode .tool-page > .dedupe-grid,
+.window.focus-mode .tool-page > .json-grid,
+.window.focus-mode .tool-page > .cmp-grid {
+    flex: 1 1 auto;
+    align-items: stretch;
+    align-content: stretch
+}
+
+.window.focus-mode .tool-page .config-card,
+.window.focus-mode .tool-page .preview-card {
+    height: 100%
+}
+
+.window.focus-mode .preview-list {
+    max-height: none
+}
+
+/* Markdown 编辑区解除固定阅读宽度（源码模式 + 所见即所得） */
+.window.focus-mode .md-app .md-area,
+.window.focus-mode .md-app.focus .md-area {
+    max-width: none
+}
+
+.window.focus-mode .md-app .wb-host {
+    max-width: none
+}
+
+.focus-btn {
+    border-color: var(--line);
+    background: var(--surface)
+}
+
+.focus-btn:hover {
+    border-color: transparent
+}
+
+.focus-exit {
+    position: fixed;
+    top: 9px;
+    right: 14px;
+    /* 高于普通工具内容，低于全局弹窗遮罩（search/settings shade: 10/20） */
+    z-index: 8;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 9px 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--surface) 90%, transparent);
+    color: var(--ink);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 4px 14px #2844711f;
+    backdrop-filter: blur(10px);
+    transition: color .15s, border-color .15s, background .15s, box-shadow .15s
+}
+
+.focus-exit:hover {
+    color: var(--brand);
+    border-color: color-mix(in srgb, var(--brand) 45%, var(--line));
+    background: var(--surface);
+    box-shadow: 0 6px 18px #2844712e
+}
+
+.focus-exit kbd {
+    padding: 1px 5px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--canvas);
+    color: var(--muted);
+    font-family: inherit;
+    font-size: var(--fs-2xs);
+    font-weight: 500
+}
+
+html[data-theme=dark] .focus-exit {
+    box-shadow: 0 4px 16px #0006
+}
+
+html[data-theme=dark] .focus-exit:hover {
+    box-shadow: 0 6px 20px #0008
+}
+
+.focus-fade-enter-active,
+.focus-fade-leave-active {
+    transition: opacity .14s ease
+}
+
+.focus-fade-enter-from,
+.focus-fade-leave-to {
+    opacity: 0
+}

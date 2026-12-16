@@ -11,6 +11,7 @@ interface RegistryTool {
     categoryKey: string;
     executor: string;
     enabled: boolean;
+    supportsFocusMode?: boolean;
     aliases: string[]
 }
 
@@ -44,6 +45,7 @@ export const useAppStore = defineStore('app', () => {
         activeTool = ref('rename'),
         expanded = ref(''),
         query = ref(''),
+        focusMode = ref(false),
         theme = ref(localStorage.getItem('tidydesk-theme') || 'system'),
         running = ref(false),
         progress = ref({completed: 0, total: 0, current: ''}),
@@ -66,6 +68,7 @@ export const useAppStore = defineStore('app', () => {
                 status: item.enabled ? 'ready' : 'coming',
                 executor: item.executor as 'rust' | 'python',
                 aliases: item.aliases,
+                supportsFocusMode: Boolean(item.supportsFocusMode),
                 name: tx(item.nameKey),
                 description: tx(item.descriptionKey),
                 category: tx(`groups.${item.categoryKey}`)
@@ -104,9 +107,23 @@ export const useAppStore = defineStore('app', () => {
         )
     );
 
+    function enterFocusMode() {
+        focusMode.value = true;
+    }
+
+    function exitFocusMode() {
+        focusMode.value = false;
+    }
+
+    function toggleFocusMode() {
+        focusMode.value = !focusMode.value;
+    }
+
     function openTool(id: string) {
         const tool = tools.value.find(x => x.id === id);
         if (!tool) return;
+        // 切换工具时退出专注模式，避免新工具沿用上一个工具的沉浸布局
+        focusMode.value = false;
         activeTool.value = id;
         // 侧栏一级分组 key 是 'tools'，工具工作台打开时保持「工具中心」展开
         expanded.value = 'tools';
@@ -115,6 +132,7 @@ export const useAppStore = defineStore('app', () => {
     }
 
     function navigate(p: string) {
+        focusMode.value = false;
         page.value = p;
         query.value = '';
     }
@@ -126,6 +144,7 @@ export const useAppStore = defineStore('app', () => {
         activeTool,
         expanded,
         query,
+        focusMode,
         theme,
         running,
         progress,
@@ -133,6 +152,9 @@ export const useAppStore = defineStore('app', () => {
         tools,
         categories,
         filteredTools,
+        enterFocusMode,
+        exitFocusMode,
+        toggleFocusMode,
         openTool,
         navigate,
         refreshTasks,

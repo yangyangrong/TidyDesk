@@ -46,6 +46,13 @@ export default {
     edition: '个人版'
   },
 
+  focus: {
+    enter: '专注模式',
+    exit: '退出专注',
+    enterTooltip: '进入专注模式（{shortcut}）',
+    exitTooltip: '退出专注模式（{shortcut}）'
+  },
+
   groups: {
     file: '文件处理',
     image: '图片处理',

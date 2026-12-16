@@ -459,7 +459,7 @@ function onWindowKeydown(event: KeyboardEvent) {
   const mod = event.metaKey || event.ctrlKey;
   if (!mod || event.defaultPrevented || event.altKey) return;
   const key = event.key.toLowerCase();
-  if (key === 'f') {
+  if (key === 'f' && !event.shiftKey) {
     event.preventDefault();
     openFind();
     return;
