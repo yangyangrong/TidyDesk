@@ -220,6 +220,11 @@
   width: 300px;
 }
 
+.md-export-menu {
+  width: 220px;
+  max-height: none;
+}
+
 /* ---------- 主体 ---------- */
 .md-body {
   position: relative;

@@ -2,7 +2,8 @@
  * Markdown 导出：把当前文档渲染成完全自包含的 HTML（图、公式、样式、字体都内嵌）。
  *
  * - 普通预览只在源码模式存在；导出必须不依赖模式、不依赖应用外壳，所以这里自己走一遍渲染。
- * - 样式复用应用里同一份 style.css 与文档主题 CSS，避免“预览好看、导出变样”。
+ * - 样式复用应用里同一份 style.css；当前编辑器主题与排版变量内联到 body，
+ *   避免“编辑器好看、导出变样”，且跟随用户选的主题 / 字体 / 字号 / 行宽。
  * - KaTeX 字体转换为 data URI，导出的单个 HTML 离线打开也能正确显示公式。
  */
 
@@ -11,7 +12,7 @@ import katexCss from 'katex/dist/katex.min.css?raw';
 import {renderMarkdown} from './markdown';
 import {renderMermaidDiagram} from './mermaid';
 import {renderMath} from './katex';
-import {currentMdThemeId, mdThemeCss, type MdThemeId, themeVarsFor} from './mdTheme';
+import {currentTheme, editorCssVars, editorThemeDark} from './mdThemes';
 
 export type ImageResolver = (rel: string) => Promise<string | null>;
 
@@ -54,9 +55,9 @@ async function inlineKatexFonts(): Promise<string> {
     });
 }
 
-/** 应用样式 + 文档主题 + 带字体的 KaTeX 样式，只算一次。 */
+/** 应用样式 + 带字体的 KaTeX 样式，只算一次；主题变量按导出时的当前偏好内联。 */
 async function exportCss(): Promise<string> {
-    exportCssPromise ??= inlineKatexFonts().then(css => [appCss, mdThemeCss(), css].join('\n'));
+    exportCssPromise ??= inlineKatexFonts().then(css => [appCss, css].join('\n'));
     return exportCssPromise;
 }
 
@@ -109,6 +110,9 @@ body{margin:0;min-width:0;min-height:0;padding:0;font-family:'DM Sans','Noto San
 .md-doc{margin:0 auto;padding:36px 32px 80px}
 .md-doc .md-fence-bar{user-select:none}
 @media print{@page{size:A4;margin:18mm}body{background:#fff}.md-doc{padding:0;max-width:none;font-size:11pt}.md-doc .md-fence-bar{display:none}.md-doc .md-fence,.md-doc .md-mermaid,.md-doc .md-table-wrap,.md-doc .md-math-block{break-inside:avoid}.md-doc pre{white-space:pre-wrap;word-break:break-word}}
+/* appCss 里的 @media print 是「应用内打印」规则：隐藏 body 下除 .md-print-root 外的所有节点。
+   独立 HTML 没有 .md-print-root，必须覆盖掉，否则打印导出的 HTML 会是空白。 */
+@media print{body>*{display:block!important}html,body{background:var(--canvas)!important}}
 `;
 
 function escapeHtml(text: string): string {
@@ -118,22 +122,24 @@ function escapeHtml(text: string): string {
 }
 
 /** 把渲染好的正文包成一个离线可打开的 HTML 文件。 */
-export async function buildStandaloneHtml(root: HTMLElement, title: string, themeId: MdThemeId = currentMdThemeId()): Promise<string> {
+export async function buildStandaloneHtml(root: HTMLElement, title: string): Promise<string> {
     const css = await exportCss();
-    const appDark = document.documentElement.dataset.theme === 'dark';
-    const vars = themeVarsFor(themeId);
-    const varText = Object.entries(vars).map(([k, v]) => `${k}:${v}`).join(';');
+    const themeId = currentTheme().id;
+    // .md-doc 的排版全部读这些变量，写在 body 上即可让独立 HTML 与编辑器一致。
+    const varText = Object.entries(editorCssVars())
+        .map(([k, v]) => `${k}:${escapeHtml(v)}`)
+        .join(';');
     const name = escapeHtml(title || 'TidyDesk 文档');
     return `<!doctype html>
-<html lang="zh-CN" data-theme="${appDark ? 'dark' : 'light'}">
+<html lang="zh-CN" data-theme="${editorThemeDark() ? 'dark' : 'light'}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${name}</title>
 <style>${css}</style>
-<style>${themeId === 'app' ? `body{${varText};background:var(--canvas)}` : ''}${PAGE_CSS}</style>
+<style>${PAGE_CSS}</style>
 </head>
-<body data-md-theme="${themeId}">
+<body data-md-theme="${escapeHtml(themeId)}" style="${varText}">
 <article class="md-doc">${root.innerHTML}</article>
 </body>
 </html>`;
@@ -143,7 +149,7 @@ export async function buildStandaloneHtml(root: HTMLElement, title: string, them
 export function mountPrintRoot(root: HTMLElement): HTMLElement {
     const holder = document.createElement('div');
     holder.className = 'md-print-root';
-    holder.dataset.mdTheme = currentMdThemeId();
+    holder.dataset.mdTheme = currentTheme().id;
     holder.appendChild(root);
     document.body.appendChild(holder);
     return holder;

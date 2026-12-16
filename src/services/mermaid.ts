@@ -4,10 +4,10 @@
  * - 只有文档里真的出现 ```mermaid 时才 import mermaid，避免拖慢整个工具箱启动。
  * - securityLevel 固定为 strict；Mermaid 默认的 secure 列表也禁止图内指令改写安全配置，
  *   本地文档按不可信内容对待，不执行图里的脚本。
- * - 亮/暗主题跟随文档主题（默认跟随应用的 data-theme）；渲染失败给出可读错误而不是异常 SVG。
+ * - 亮/暗主题跟随编辑器文档主题（跟随应用 / 内置 / 社区主题都生效）；渲染失败给出可读错误而不是异常 SVG。
  */
 
-import {currentMdThemeId, isMdThemeDark} from './mdTheme';
+import {currentTheme, editorThemeDark} from './mdThemes';
 
 type MermaidInstance = typeof import('mermaid')['default'];
 
@@ -28,14 +28,14 @@ function esc(text: string): string {
     })[ch] || ch);
 }
 
-function currentTheme(): 'default' | 'dark' {
-    return isMdThemeDark() ? 'dark' : 'default';
+function mermaidTheme(): 'default' | 'dark' {
+    return editorThemeDark() ? 'dark' : 'default';
 }
 
-/** 供调用方把主题并进缓存 key：切换亮/暗后需要重新出图。 */
+/** 供调用方把主题并进缓存 key：切换主题后需要重新出图。 */
 export function mermaidThemeKey(): string {
-    // 同是暗色的 night / nord 也重画一次：配色不同，复用旧 SVG 会串色。
-    return `${currentMdThemeId()}:${currentTheme()}`;
+    // 同是暗色的 night / dracula 也重画一次：配色不同，复用旧 SVG 会串色。
+    return `${currentTheme().id}:${mermaidTheme()}`;
 }
 
 async function instanceFor(theme: 'default' | 'dark'): Promise<MermaidInstance> {
@@ -70,7 +70,7 @@ export async function renderMermaidDiagram(code: string, themeOverride?: 'defaul
     }
 
     try {
-        const theme = themeOverride ?? currentTheme();
+        const theme = themeOverride ?? mermaidTheme();
         const mermaid = await instanceFor(theme);
         const id = `md-mermaid-${Date.now().toString(36)}-${(renderSeq += 1)}`;
         const {svg} = await mermaid.render(id, source);

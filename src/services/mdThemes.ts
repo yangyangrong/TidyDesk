@@ -331,6 +331,23 @@ export function editorCssVars(): Record<string, string> {
     return vars;
 }
 
+/**
+ * 当前编辑器主题是否偏暗：Mermaid / 导出的图表配色需要它。
+ * 以最终生效的 --canvas 亮度判断，因此自定义主题、代码块配色覆盖都不影响结论。
+ */
+export function editorThemeDark(): boolean {
+    const raw = (editorCssVars()['--canvas'] || '').trim();
+    const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(raw);
+    if (!match) return mdAppDark.value;
+    const hex = match[1].length === 3
+        ? match[1].split('').map(ch => ch + ch).join('')
+        : match[1];
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.5;
+}
+
 /** 规范化并加入自定义主题；已存在同 id 时覆盖。 */
 export function addCustomTheme(input: unknown): MdThemeDef {
     const theme = parseCommunityTheme(input);

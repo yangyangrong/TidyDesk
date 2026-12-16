@@ -1,5 +1,8 @@
 /**
- * Markdown 文档主题（独立于应用外壳的亮/暗主题）。
+ * 【已废弃】旧的 Markdown 文档主题（`tidydesk-md-theme`）。
+ * Typora 式工作台改用 mdThemes.ts（`tidydesk-md-prefs`）：主题、字体、字号、
+ * 行宽统一由 editorCssVars() 提供，Mermaid 明暗与导出 HTML 也都读那一套。
+ * 本文件暂留作旧偏好数据的参考，不再被运行时引用，勿在新代码里 import。
  *
  * - `app` 表示跟随全局主题；其余为内置排版主题，切换后只影响 Markdown 工作区。
  * - 主题以局部 CSS 变量实现，预览、源码编辑、所见即所得和导出 HTML 共用同一份定义。

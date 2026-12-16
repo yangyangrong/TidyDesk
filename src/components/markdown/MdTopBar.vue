@@ -7,12 +7,15 @@ import {onBeforeUnmount, onMounted, ref} from 'vue';
 import {
   ChevronDown,
   ChevronRight,
+  Download,
   Eye,
+  FileCode2,
   FilePlus2,
-  FolderOpen,
   Focus,
+  FolderOpen,
   PanelLeft,
   PenLine,
+  Printer,
   Save,
   SlidersHorizontal,
 } from 'lucide-vue-next';
@@ -34,6 +37,8 @@ const emit = defineEmits<{
   open: [];
   save: [];
   'save-as': [];
+  'export-html': [];
+  'export-pdf': [];
   'open-recent': [path: string];
   mode: [mode: EditorMode];
   'toggle-outline': [];
@@ -43,6 +48,7 @@ const emit = defineEmits<{
 
 const moreEl = ref<HTMLElement | null>(null);
 const fileMenuOpen = ref(false);
+const exportMenuOpen = ref(false);
 
 function run(kind: 'new' | 'open' | 'save' | 'save-as') {
   fileMenuOpen.value = false;
@@ -57,15 +63,22 @@ function openRecent(path: string) {
   emit('open-recent', path);
 }
 
+function runExport(kind: 'html' | 'pdf') {
+  exportMenuOpen.value = false;
+  if (kind === 'html') emit('export-html');
+  else emit('export-pdf');
+}
+
 function onDocClick(event: MouseEvent) {
   const target = event.target as HTMLElement | null;
-  if (!target?.closest('.md-more')) fileMenuOpen.value = false;
+  if (!target?.closest('.md-file-more')) fileMenuOpen.value = false;
+  if (!target?.closest('.md-export-more')) exportMenuOpen.value = false;
 }
 
 function onDocKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && fileMenuOpen.value) {
-    fileMenuOpen.value = false;
-  }
+  if (event.key !== 'Escape') return;
+  if (fileMenuOpen.value) fileMenuOpen.value = false;
+  if (exportMenuOpen.value) exportMenuOpen.value = false;
 }
 
 onMounted(() => {
@@ -102,7 +115,7 @@ onBeforeUnmount(() => {
         <Save :size="15"/>
       </button>
 
-      <div ref="moreEl" class="md-more">
+      <div ref="moreEl" class="md-more md-file-more">
         <button
           type="button"
           class="md-icon-btn md-more-btn"
@@ -138,6 +151,28 @@ onBeforeUnmount(() => {
             @click="openRecent(doc.path)">
             <span class="md-recent-name">{{ doc.name }}</span>
             <small>{{ doc.path }}</small>
+          </button>
+        </div>
+      </div>
+
+      <div class="md-more md-export-more">
+        <button
+          type="button"
+          class="md-icon-btn md-more-btn"
+          :class="{active: exportMenuOpen}"
+          title="导出：独立 HTML、打印 / PDF"
+          aria-label="导出菜单"
+          @click.stop="exportMenuOpen = !exportMenuOpen">
+          <Download :size="15"/>
+          <ChevronDown :size="11"/>
+        </button>
+        <div v-if="exportMenuOpen" class="md-drop md-export-menu" @click.stop>
+          <div class="md-drop-head">导出</div>
+          <button type="button" class="md-menu-row" @click="runExport('html')">
+            <FileCode2 :size="14"/><span>独立 HTML…</span>
+          </button>
+          <button type="button" class="md-menu-row" @click="runExport('pdf')">
+            <Printer :size="14"/><span>打印 / 导出 PDF…</span><kbd>⌘P</kbd>
           </button>
         </div>
       </div>

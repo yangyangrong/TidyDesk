@@ -10,6 +10,7 @@
 import {computed, nextTick, onBeforeUnmount, onMounted, ref} from 'vue';
 import {onBeforeRouteLeave} from 'vue-router';
 import {invoke} from '@tauri-apps/api/core';
+import {save as saveDialog} from '@tauri-apps/plugin-dialog';
 import MarkdownWysiwyg from '../components/MarkdownWysiwyg.vue';
 import MdTopBar from '../components/markdown/MdTopBar.vue';
 import MdOutline from '../components/markdown/MdOutline.vue';
@@ -20,13 +21,13 @@ import MdPrefsDrawer from '../components/markdown/MdPrefsDrawer.vue';
 import MdContextMenu from '../components/markdown/MdContextMenu.vue';
 import MdSourcePane from '../components/markdown/MdSourcePane.vue';
 import {currentTheme, editorCssVars, mdAppDark, mdPrefs, mdRenderOptions} from '../services/mdThemes';
-import {renderMarkdown, type OutlineItem} from '../services/markdown';
+import {type OutlineItem, renderMarkdown} from '../services/markdown';
 import {useMarkdownSession} from '../markdown/session';
 import {useMarkdownEditor} from '../markdown/editor';
 import {useMarkdownOutline} from '../markdown/outline';
 import {useMarkdownFind} from '../markdown/find';
 import {useMarkdownImages} from '../markdown/images';
-import type {EditorAction, EditorCommand, SavedImage} from '../markdown/types';
+import type {EditorAction, EditorCommand, SavedImage, SavedMarkdown} from '../markdown/types';
 
 /* ============================ 文档会话 ============================ */
 
@@ -229,6 +230,8 @@ function runAction(action: EditorAction) {
     case 'open': void openDoc(); return;
     case 'save': void saveDoc(); return;
     case 'save-as': void saveAs(); return;
+    case 'export-html': void exportHtml(); return;
+    case 'export-pdf': void exportPdf(); return;
     case 'find': openFind(); return;
     case 'prefs': prefsOpen.value = !prefsOpen.value; return;
     case 'undo': undoRedo(false); return;
@@ -274,6 +277,86 @@ function onOpenRecent(path: string) {
   void openRecent(path);
 }
 
+/* ============================ 导出（独立 HTML / 打印 PDF） ============================ */
+
+function exportBaseName(): string {
+  return (fileName.value || '未命名.md').replace(/\.(md|markdown|mdx)$/i, '');
+}
+
+let exporting = false;
+let printHolder: HTMLElement | null = null;
+let printCleanupTimer: ReturnType<typeof setTimeout> | undefined;
+
+function cleanupPrintRoot() {
+  if (printCleanupTimer) {
+    clearTimeout(printCleanupTimer);
+    printCleanupTimer = undefined;
+  }
+  window.removeEventListener('afterprint', cleanupPrintRoot);
+  if (printHolder) {
+    printHolder.remove();
+    printHolder = null;
+  }
+}
+
+async function exportHtml() {
+  if (exporting) return;
+  exporting = true;
+  editor.flushEditor();
+  try {
+    const {prepareExportDoc, buildStandaloneHtml} = await import('../services/markdownExport');
+    const root = await prepareExportDoc(content.value, resolveImage);
+    const html = await buildStandaloneHtml(root, exportBaseName());
+    const name = `${exportBaseName()}.html`;
+    if (isTauri.value) {
+      const target = await saveDialog({
+        title: '导出为独立 HTML',
+        defaultPath: filePath.value ? filePath.value.replace(/\.[^.]+$/, '.html') : name,
+        filters: [{name: 'HTML 文档', extensions: ['html']}],
+      });
+      if (!target) return;
+      // save_markdown 会尊重已有扩展名，写文件走同一套原子写入逻辑
+      const saved = await invoke<SavedMarkdown>('save_markdown', {path: target, content: html});
+      flash(`已导出 ${saved.name}`);
+    } else {
+      const url = URL.createObjectURL(new Blob([html], {type: 'text/html;charset=utf-8'}));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      flash(`已导出 ${name}`);
+    }
+  } catch (e) {
+    flash('导出 HTML 失败：' + String(e), 8000);
+  } finally {
+    exporting = false;
+  }
+}
+
+async function exportPdf() {
+  if (exporting || printHolder) return;
+  exporting = true;
+  editor.flushEditor();
+  try {
+    const {prepareExportDoc, mountPrintRoot} = await import('../services/markdownExport');
+    // 打印样式强制浅色纸面，图表也统一按亮色出图
+    const root = await prepareExportDoc(content.value, resolveImage, {lightMermaid: true});
+    cleanupPrintRoot();
+    printHolder = mountPrintRoot(root);
+    window.addEventListener('afterprint', cleanupPrintRoot);
+    // 部分 WebView 不派发 afterprint，兜底清理（打印对话框停留期间不会误删）
+    printCleanupTimer = setTimeout(cleanupPrintRoot, 60000);
+    await nextTick();
+    window.print();
+  } catch (e) {
+    cleanupPrintRoot();
+    flash('打印准备失败：' + String(e), 8000);
+  } finally {
+    exporting = false;
+  }
+}
+
 /* ============================ 原生菜单 ============================ */
 
 const MENU_ACTION_MAP: Record<string, EditorAction> = {
@@ -281,6 +364,8 @@ const MENU_ACTION_MAP: Record<string, EditorAction> = {
   'md:open': 'open',
   'md:save': 'save',
   'md:save-as': 'save-as',
+  'md:export-html': 'export-html',
+  'md:export-pdf': 'export-pdf',
   'md:find': 'find',
   'md:prefs': 'prefs',
   'md:undo': 'undo',
@@ -379,6 +464,11 @@ function onWindowKeydown(event: KeyboardEvent) {
     openFind();
     return;
   }
+  if (key === 'p' && !event.shiftKey) {
+    event.preventDefault();
+    void exportPdf();
+    return;
+  }
   if (key === 's') {
     event.preventDefault();
     if (event.shiftKey) void saveAs();
@@ -429,6 +519,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('blur', onWindowBlur);
   menuUnlisten?.();
   menuUnlisten = null;
+  cleanupPrintRoot();
   themeObserver?.disconnect();
   themeObserver = null;
 });
@@ -457,6 +548,8 @@ onBeforeUnmount(() => {
       @open="openDoc()"
       @save="saveDoc()"
       @save-as="saveAs()"
+      @export-html="exportHtml()"
+      @export-pdf="exportPdf()"
       @open-recent="onOpenRecent"
       @mode="setMode"
       @toggle-outline="toggleOutline"

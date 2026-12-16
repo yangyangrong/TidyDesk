@@ -56,6 +56,8 @@ export type EditorAction =
   | 'open'
   | 'save'
   | 'save-as'
+  | 'export-html'
+  | 'export-pdf'
   | 'find'
   | 'prefs'
   | 'undo'
