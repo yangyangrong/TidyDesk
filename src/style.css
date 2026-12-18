@@ -424,13 +424,13 @@ html[data-theme=dark] .main {
 }
 
 .topbar {
-    height: 62px;
-    flex: 0 0 62px;
+    height: 48px;
+    flex: 0 0 48px;
     border-bottom: 1px solid var(--line);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 26px;
+    padding: 0 18px;
     background: color-mix(in srgb, var(--surface) 82%, transparent);
     box-shadow: 0 1px 0 #28447106
 }
@@ -452,10 +452,10 @@ html[data-theme=dark] .main {
 .breadcrumbs b {
     position: relative;
     color: var(--ink);
-    font-size: var(--fs-lg);
+    font-size: var(--fs-base);
     font-weight: 650;
     letter-spacing: .1px;
-    padding-left: 12px;
+    padding-left: 11px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis
@@ -467,7 +467,7 @@ html[data-theme=dark] .main {
     left: 0;
     top: 50%;
     width: 3px;
-    height: 15px;
+    height: 13px;
     border-radius: 2px;
     background: linear-gradient(180deg, #4c8bfa, #3478f6);
     transform: translateY(-50%)
@@ -553,7 +553,7 @@ html[data-theme=dark] .main {
 .page-content {
     overflow: auto;
     flex: 1;
-    padding: 27px 34px 22px;
+    padding: 18px 26px 18px;
     scrollbar-width: thin;
     scrollbar-color: #cbd7e8 transparent
 }
@@ -1190,45 +1190,65 @@ html[data-theme=dark] .main {
 }
 
 .tool-page {
-    padding-top: 21px
+    padding-top: 12px
 }
 
+/* 工具页头压缩为单行：分类 + 标题 + 描述（超长省略）+ 右侧操作，给内容区让出高度 */
 .tool-page-title, .secondary-title {
     display: flex;
     justify-content: space-between;
-    align-items: flex-end;
-    margin-bottom: 17px
+    align-items: center;
+    gap: 12px;
+    min-height: 32px;
+    margin-bottom: 12px
+}
+
+.tool-page-title > div:first-child, .secondary-title > div:first-child {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex: 1 1 auto;
+    min-width: 0
 }
 
 .crumb-line {
     display: flex;
     align-items: center;
     gap: 6px;
-    color: #8c98ab;
-    font-size: var(--fs-sm);
-    margin-bottom: 7px
+    flex: 0 0 auto;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+    white-space: nowrap
 }
 
-.crumb-line b {
-    color: #4b75b5;
-    font-weight: 600
+/* 面包屑里的当前工具名与 h1 重复，单行标题只保留上级分类 */
+.crumb-line b, .crumb-line > svg {
+    display: none
 }
 
 .tool-page-title h1, .secondary-title h1 {
+    flex: 0 0 auto;
     margin: 0;
     color: var(--ink);
-    font-size: 22px;
-    letter-spacing: -.5px
+    font-size: var(--fs-xl);
+    letter-spacing: -.5px;
+    white-space: nowrap
 }
 
 .tool-page-title p, .secondary-title p {
-    margin: 5px 0 0;
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
     color: var(--muted);
-    font-size: var(--fs-base)
+    font-size: var(--fs-sm);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap
 }
 
 .help-button, .outline-btn {
-    height: 31px;
+    flex: 0 0 auto;
+    height: 28px;
     border: 1px solid var(--line);
     background: var(--surface);
     border-radius: 8px;
@@ -2106,16 +2126,12 @@ html[data-theme=dark] .main {
 }
 
 .secondary-page {
-    padding-top: 27px
+    padding-top: 16px
 }
 
-.secondary-title {
-    align-items: center;
-    margin-bottom: 20px
-}
-
+/* 工具中心/任务中心等页面的面包屑与顶栏完全重复，直接隐藏 */
 .secondary-title .crumb-line {
-    margin-bottom: 8px
+    display: none
 }
 
 .task-summary {
