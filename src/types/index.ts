@@ -531,6 +531,25 @@ export interface MergePdfResult {
     segments: PageSegment[];
 }
 
+/* ============================ Excel 合并 ============================ */
+
+export interface ExcelSheetProbe {
+    name: string;
+    /** 数据行数（不含表头）。 */
+    rows: number;
+    cols: number;
+    /** 首行表头（最多前 50 列）。 */
+    headers: string[];
+}
+
+export interface ExcelProbe {
+    path: string;
+    name: string;
+    bytes: number;
+    sheets: ExcelSheetProbe[];
+    error: string;
+}
+
 /* ============================ 文本去重 ============================ */
 
 /** 去重选项：预览与任务提交共用同一份配置。 */

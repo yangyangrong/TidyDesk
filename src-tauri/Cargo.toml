@@ -26,6 +26,9 @@ image-webp = "0.2"
 base64 = "0.22"
 sha2 = "0.10"
 lopdf = "0.32"
+# Excel 合并：calamine 只读解析 xlsx/xls，rust_xlsxwriter 写 xlsx，纯 Rust 无外部二进制。
+calamine = "0.40"
+rust_xlsxwriter = "0.106"
 ab_glyph = "0.2"
 imageproc = { version = "0.25", default-features = false }
 ort = { version = "2.0.0-rc.15", default-features = false, features = ["std", "api-31", "load-dynamic"] }

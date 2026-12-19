@@ -44,6 +44,7 @@ export default createRouter({
             {path: 'tool/organize', name: 'tool-organize', component: () => import('../views/OrganizeView.vue')},
             {path: 'tool/duplicates', name: 'tool-duplicates', component: () => import('../views/DuplicatesView.vue')},
             {path: 'tool/pdf-merge', name: 'tool-pdf-merge', component: () => import('../views/PdfMergeView.vue')},
+            {path: 'tool/excel-merge', name: 'tool-excel-merge', component: () => import('../views/ExcelMergeView.vue')},
             {path: 'tool/text-dedupe', name: 'tool-text-dedupe', component: () => import('../views/TextDedupeView.vue')},
             {path: 'tool/text-json', name: 'tool-text-json', component: () => import('../views/TextJsonView.vue')},
             {path: 'tool/text-compare', name: 'tool-text-compare', component: () => import('../views/TextCompareView.vue')},

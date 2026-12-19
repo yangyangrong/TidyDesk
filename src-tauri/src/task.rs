@@ -4,6 +4,7 @@
 use crate::{
     contract::{AppError, ErrorCode, Progress, Task, TaskItem, TaskItemStatus, TaskRequest, TaskResult, TaskStatus, EVENT_TASK_PROGRESS, EVENT_TASK_RESULT},
     duplicates,
+    excel_merge,
     image_compress,
     image_convert,
     organize,
@@ -131,7 +132,7 @@ async fn run_task(app: AppHandle, store: TaskStore, task: Task, req: TaskRequest
 pub(crate) const SUPPORTED_RUNNERS: &[&str] = &[
     "rename", "organize", "image_compress", "duplicates",
     "image_convert", "image_watermark", "image_watermark_remove", "portrait_bg", "pdf_merge",
-    "text_dedupe", "text_json", "text_compare",
+    "excel_merge", "text_dedupe", "text_json", "text_compare",
 ];
 
 async fn execute_runner(app: &AppHandle, task_id: &str, req: &TaskRequest, runner: &str, cancel: Arc<AtomicBool>) -> Result<RunOutcome, String> {
@@ -145,6 +146,7 @@ async fn execute_runner(app: &AppHandle, task_id: &str, req: &TaskRequest, runne
         "image_watermark_remove" => execute_remove(app.clone(), task_id.to_string(), req.clone(), cancel).await,
         "portrait_bg" => execute_portrait(app.clone(), task_id.to_string(), req.clone()).await,
         "pdf_merge" => execute_pdf_merge(app.clone(), task_id.to_string(), req.clone()).await,
+        "excel_merge" => execute_excel_merge(app.clone(), task_id.to_string(), req.clone()).await,
         "text_dedupe" => execute_text_dedupe(app.clone(), task_id.to_string(), req.clone()).await,
         "text_json" => execute_text_json(app.clone(), task_id.to_string(), req.clone()).await,
         "text_compare" => execute_text_compare(app.clone(), task_id.to_string(), req.clone()).await,
@@ -392,6 +394,33 @@ async fn execute_pdf_merge(app: AppHandle, task_id: String, req: TaskRequest) ->
         total: result.files_count, succeeded: result.files_count, failed: 0, skipped: 0,
         output_dir: result.output_dir, outputs: vec![result.output_path.clone()], errors: Vec::new(), items,
         metrics: Some(json!({ "outputPath": result.output_path, "totalPages": result.total_pages, "bytes": result.bytes })),
+    })
+}
+
+/// Excel 合并：一次调用产出一个文件，进度按输入文件数收敛。
+async fn execute_excel_merge(app: AppHandle, task_id: String, req: TaskRequest) -> Result<RunOutcome, String> {
+    let get_str = |key: &str| req.options.get(key).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+    let output_name = get_str("outputName");
+    let mode = get_str("mode");
+    let sheet = get_str("sheet");
+    let has_header = req.options.get("hasHeader").and_then(|v| v.as_bool()).unwrap_or(true);
+    emit_progress(&app, &task_id, 0, req.inputs.len(), "", 0, 0);
+    let result = excel_merge::merge_excel(excel_merge::MergeExcelRequest {
+        files: req.inputs.clone(), output_name, output_dir: req.output_dir.clone(),
+        mode, sheet, has_header,
+    }).await?;
+    let items = items_from(&req.inputs, &task_id, &[]);
+    emit_progress(&app, &task_id, result.files_count, result.files_count, "", result.files_count, 0);
+    Ok(RunOutcome {
+        total: result.files_count, succeeded: result.files_count, failed: 0, skipped: 0,
+        output_dir: result.output_dir, outputs: vec![result.output_path.clone()], errors: Vec::new(), items,
+        metrics: Some(json!({
+            "outputPath": result.output_path,
+            "totalRows": result.total_rows,
+            "totalCols": result.total_cols,
+            "bytes": result.bytes,
+            "mode": result.mode,
+        })),
     })
 }
 
