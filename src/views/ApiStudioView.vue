@@ -366,8 +366,12 @@ async function refreshSideData() { await loadAll(); }
 
 <style scoped>
 .api-studio-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.studio-title { display: flex; justify-content: space-between; align-items: flex-start; }
-.title-actions { display: flex; align-items: center; gap: 8px; }
+/* 与其他工具页一致：工具名 + 描述压成单行，减少上方占位 */
+.studio-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 32px; }
+.studio-title > div:first-child { display: flex; align-items: baseline; gap: 10px; flex: 1 1 auto; min-width: 0; }
+.studio-title h1 { flex: 0 0 auto; margin: 0; font-size: var(--fs-xl); white-space: nowrap; }
+.studio-title p { flex: 1 1 auto; min-width: 0; margin: 0; color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
 .env-chip { display: inline-flex; align-items: center; padding: 5px 10px; border-radius: 14px; font-size: 10px; background: rgba(70,170,110,.12); color: #2f855a; }
 .env-chip.prod { background: rgba(224,90,90,.12); color: #c0563a; }
 .env-chip.none { background: var(--soft); color: var(--muted); }
