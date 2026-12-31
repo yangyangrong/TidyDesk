@@ -5,12 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "tauri dev",
-    "build": "vue-tsc -b && vite build",
+    "build": "node scripts/check-colors.mjs && vue-tsc -b && vite build",
     "tauri": "tauri",
-    "dev:web": "vite --host 127.0.0.1",
+    "dev:web": "node scripts/check-colors.mjs && vite --host 127.0.0.1",
     "predev": "node scripts/ensure-icon.mjs",
     "prebuild": "node scripts/ensure-icon.mjs",
-    "pretauri": "node scripts/ensure-icon.mjs"
+    "pretauri": "node scripts/ensure-icon.mjs",
+    "check:colors": "node scripts/check-colors.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.5.0",

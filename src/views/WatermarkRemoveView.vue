@@ -635,7 +635,7 @@ onBeforeUnmount(() => {
 
 .image-row.active {
   outline: none;
-  background: var(--soft, #eaf2ff)
+  background: var(--soft)
 }
 
 .image-row.bad {
@@ -647,7 +647,7 @@ onBeforeUnmount(() => {
   height: 34px;
   object-fit: cover;
   border-radius: 6px;
-  background: #e8ecf5;
+  background: var(--bg-subtle);
   flex: 0 0 auto
 }
 
@@ -661,13 +661,13 @@ onBeforeUnmount(() => {
   place-items: center;
   padding: 0;
   border: 0;
-  color: #e05a5a;
+  color: var(--status-danger-fg);
   background: transparent
 }
 
 .rule-divider {
   height: 1px;
-  background: var(--border, #dde3ef);
+  background: var(--border);
   margin: 16px 0
 }
 
@@ -687,13 +687,13 @@ onBeforeUnmount(() => {
 }
 
 .inline-value {
-  color: var(--accent, #6d8cff);
+  color: var(--accent);
   margin-left: 4px
 }
 
 .range {
   width: 100%;
-  accent-color: var(--accent, #6d8cff)
+  accent-color: var(--accent)
 }
 
 .hint {
@@ -717,15 +717,15 @@ onBeforeUnmount(() => {
   gap: 5px;
   font-size: 12px;
   padding: 6px 10px;
-  border: 1px solid var(--border, #dde3ef);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface, #fff);
-  color: var(--ink, #23304a);
+  background: var(--surface);
+  color: var(--ink);
   cursor: pointer
 }
 
 .mask-actions button:hover:not(:disabled) {
-  border-color: var(--accent, #6d8cff)
+  border-color: var(--accent)
 }
 
 .mask-actions button:disabled {
@@ -748,7 +748,7 @@ onBeforeUnmount(() => {
 
 .stage-card {
   padding: 12px;
-  border: 1px solid var(--border, #dde3ef);
+  border: 1px solid var(--border);
   border-radius: 12px;
   margin-bottom: 12px
 }
@@ -777,7 +777,7 @@ onBeforeUnmount(() => {
   line-height: 0;
   border-radius: 9px;
   overflow: hidden;
-  background: repeating-conic-gradient(#edf0f6 0% 25%, #fff 0% 50%) 50% / 16px 16px
+  background: repeating-conic-gradient(var(--bg-subtle) 0% 25%, var(--surface) 0% 50%) 50% / 16px 16px
 }
 
 .stage img {
@@ -814,7 +814,7 @@ onBeforeUnmount(() => {
   gap: 10px;
   align-items: center;
   padding: 14px;
-  border: 1px solid var(--border, #dde3ef);
+  border: 1px solid var(--border);
   border-radius: 12px;
   margin-bottom: 8px
 }
@@ -834,7 +834,7 @@ onBeforeUnmount(() => {
 .compare-image {
   height: 150px;
   border-radius: 9px;
-  background: repeating-conic-gradient(#edf0f6 0% 25%, #fff 0% 50%) 50% / 16px 16px;
+  background: repeating-conic-gradient(var(--bg-subtle) 0% 25%, var(--surface) 0% 50%) 50% / 16px 16px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -884,7 +884,7 @@ onBeforeUnmount(() => {
 }
 
 .zoom-panel {
-  background: var(--surface, #fff);
+  background: var(--surface);
   border-radius: 14px;
   max-width: min(92vw, 1100px);
   max-height: 90vh;
@@ -898,14 +898,14 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   padding: 12px 16px;
-  border-bottom: 1px solid var(--border, #dde3ef)
+  border-bottom: 1px solid var(--border)
 }
 
 .zoom-head button {
   border: 0;
   background: transparent;
   cursor: pointer;
-  color: var(--muted, #889);
+  color: var(--muted);
   padding: 4px
 }
 
@@ -936,7 +936,7 @@ onBeforeUnmount(() => {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #38b96f;
+  background: var(--status-success-solid);
   margin-right: 5px
 }
 
@@ -967,7 +967,7 @@ onBeforeUnmount(() => {
   margin-top: 8px;
   font-size: 11px;
   padding: 5px 10px;
-  border: 1px solid var(--border, #dde3ef);
+  border: 1px solid var(--border);
   border-radius: 7px;
   background: transparent;
   cursor: pointer
@@ -980,8 +980,8 @@ onBeforeUnmount(() => {
   padding: 9px 16px;
   border: 0;
   border-radius: 9px;
-  background: var(--accent, #3478f6);
-  color: #fff;
+  background: var(--brand);
+  color: var(--on-brand);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer

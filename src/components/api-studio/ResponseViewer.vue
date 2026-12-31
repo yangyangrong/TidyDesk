@@ -159,17 +159,17 @@ function fmtTime(ms: number): string {
 .state-box { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: 100%; min-height: 260px; text-align: center; color: var(--muted); }
 .state-box b { font-size: 13px; color: var(--ink); }
 .state-box span { font-size: 10px; max-width: 80%; line-height: 1.6; word-break: break-word; }
-.state-box .err-detail { color: #c0563a; }
+.state-box .err-detail { color: var(--status-danger-fg); }
 .empty-icon { width: 52px; height: 52px; border-radius: 14px; background: var(--soft); color: var(--brand); display: flex; align-items: center; justify-content: center; }
 .spin { animation: spin 1s linear infinite; color: var(--brand); }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .status-bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 12px 14px 10px; }
 .status-badge { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 8px; font-size: 12px; font-weight: 700; }
-.status-badge.ok { background: rgba(70,170,110,.15); color: #2f855a; }
-.status-badge.redirect { background: rgba(70,130,220,.14); color: #4179d1; }
-.status-badge.client { background: rgba(224,160,90,.16); color: #b9762f; }
-.status-badge.server { background: rgba(224,90,90,.14); color: #c0453a; }
+.status-badge.ok { background: rgba(70,170,110,.15); color: var(--status-success-fg); }
+.status-badge.redirect { background: rgba(70,130,220,.14); color: var(--accent); }
+.status-badge.client { background: rgba(224,160,90,.16); color: var(--status-warning-fg); }
+.status-badge.server { background: rgba(224,90,90,.14); color: var(--status-danger-fg); }
 .status-badge.none { background: var(--soft); color: var(--muted); }
 .metric { display: flex; flex-direction: column; }
 .metric b { font-size: 12px; color: var(--ink); }

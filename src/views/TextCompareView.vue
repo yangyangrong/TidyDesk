@@ -715,7 +715,7 @@ onBeforeUnmount(() => {
 
 .mode-tabs button.active {
   background: var(--surface);
-  color: #4179d1;
+  color: var(--accent);
   font-weight: 700;
   box-shadow: 0 1px 4px rgba(20, 40, 80, .08)
 }
@@ -755,8 +755,8 @@ onBeforeUnmount(() => {
 
 .cmp-area:focus {
   outline: 0;
-  border-color: #8fb4f1;
-  box-shadow: 0 0 0 3px #3478f614
+  border-color: var(--line-brand);
+  box-shadow: var(--shadow-ring)
 }
 
 .swap-link {
@@ -773,7 +773,7 @@ onBeforeUnmount(() => {
 }
 
 .swap-link:hover {
-  color: #4179d1
+  color: var(--accent)
 }
 
 .pair-slots {
@@ -796,8 +796,8 @@ onBeforeUnmount(() => {
 }
 
 .pair-slot:hover {
-  border-color: #b9d0f6;
-  color: #4179d1
+  border-color: var(--line-brand);
+  color: var(--accent)
 }
 
 .pair-slot.filled {
@@ -833,7 +833,7 @@ onBeforeUnmount(() => {
 }
 
 .pair-slot button:hover {
-  color: #e05a5a
+  color: var(--status-danger-fg)
 }
 
 .paste-hint {
@@ -842,7 +842,7 @@ onBeforeUnmount(() => {
   gap: 6px;
   margin-top: 8px;
   font-size: 10px;
-  color: #b9762f;
+  color: var(--status-warning-fg);
   background: rgba(224, 160, 90, .1);
   padding: 8px 10px;
   border-radius: 7px
@@ -885,22 +885,16 @@ onBeforeUnmount(() => {
 }
 
 .opt-group button:hover {
-  border-color: #b9d0f6;
-  color: #5285d4
+  border-color: var(--line-brand);
+  color: var(--accent)
 }
 
 .opt-group button.chosen {
-  border-color: #8cb2f5;
-  background: #edf4ff;
-  color: #3977d8;
+  border-color: var(--line-brand);
+  background: var(--soft);
+  color: var(--accent);
   font-weight: 600;
-  box-shadow: 0 0 0 2px #3478f60c
-}
-
-html[data-theme=dark] .opt-group button.chosen {
-  background: #1e3550;
-  border-color: #3f6fae;
-  color: #9cc4ff
+  box-shadow: var(--shadow-focus)
 }
 
 .option-block .cmp-check {
@@ -930,8 +924,8 @@ html[data-theme=dark] .opt-group button.chosen {
 }
 
 .dir-pick:hover {
-  color: #4179d1;
-  border-color: #4179d1
+  color: var(--accent);
+  border-color: var(--accent)
 }
 
 /* ---------- 统计与工具条 ---------- */
@@ -956,7 +950,7 @@ html[data-theme=dark] .opt-group button.chosen {
 
 .cmp-stats b {
   font-size: 14px;
-  color: #4179d1
+  color: var(--accent)
 }
 
 .cmp-stats span {
@@ -965,15 +959,15 @@ html[data-theme=dark] .opt-group button.chosen {
 }
 
 .cmp-stats .del b {
-  color: #c0563a
+  color: var(--status-danger-fg)
 }
 
 .cmp-stats .add b {
-  color: #2f855a
+  color: var(--status-success-fg)
 }
 
 .cmp-stats .mod b {
-  color: #b7791f
+  color: var(--status-warning-fg)
 }
 
 .cmp-valid {
@@ -984,12 +978,7 @@ html[data-theme=dark] .opt-group button.chosen {
   border-radius: 8px;
   font-size: 10px;
   background: rgba(70, 170, 110, .12);
-  color: #2f855a
-}
-
-html[data-theme=dark] .cmp-valid {
-  background: rgba(70, 170, 110, .16);
-  color: #7fd3a3
+  color: var(--status-success-fg)
 }
 
 .cmp-toolbar {
@@ -1028,7 +1017,7 @@ html[data-theme=dark] .cmp-valid {
 }
 
 .hunk-nav button:hover:not(:disabled) {
-  color: #4179d1;
+  color: var(--accent);
   background: var(--surface)
 }
 
@@ -1054,16 +1043,10 @@ html[data-theme=dark] .cmp-valid {
 }
 
 .seg-chip.chosen {
-  background: #edf4ff;
-  border-color: #8cb2f5;
-  color: #3977d8;
+  background: var(--soft);
+  border-color: var(--line-brand);
+  color: var(--accent);
   font-weight: 700
-}
-
-html[data-theme=dark] .seg-chip.chosen {
-  background: #1e3550;
-  border-color: #3f6fae;
-  color: #9cc4ff
 }
 
 .seg-link {
@@ -1077,7 +1060,7 @@ html[data-theme=dark] .seg-chip.chosen {
 }
 
 .seg-link:hover {
-  color: #4179d1
+  color: var(--accent)
 }
 
 /* ---------- 对照表 ---------- */
@@ -1169,32 +1152,13 @@ html[data-theme=dark] .seg-chip.chosen {
 }
 
 .cmp-row.is-current {
-  box-shadow: inset 3px 0 0 #3478f6
+  box-shadow: inset 3px 0 0 var(--brand)
 }
 
 .cmp-cell .marked {
-  background: #ffd9a8;
-  color: #7a4a12;
+  background: var(--status-warning-bg);
+  color: var(--status-warning-fg);
   border-radius: 2px
-}
-
-html[data-theme=dark] .cmp-row.is-del .cmp-cell:first-of-type,
-html[data-theme=dark] .cmp-row.is-del .cmp-no:first-child {
-  background: rgba(200, 80, 70, .2)
-}
-
-html[data-theme=dark] .cmp-row.is-add .cmp-cell:last-child,
-html[data-theme=dark] .cmp-row.is-add .cmp-no:nth-child(3) {
-  background: rgba(60, 160, 100, .18)
-}
-
-html[data-theme=dark] .cmp-row.is-mod .cmp-cell {
-  background: rgba(200, 160, 60, .12)
-}
-
-html[data-theme=dark] .cmp-cell .marked {
-  background: #6d5220;
-  color: #ffe0b0
 }
 
 .cmp-gap {
@@ -1214,7 +1178,7 @@ html[data-theme=dark] .cmp-cell .marked {
 }
 
 .cmp-gap.clickable:hover {
-  color: #4179d1
+  color: var(--accent)
 }
 
 .cmp-gap em {
@@ -1240,7 +1204,7 @@ html[data-theme=dark] .cmp-cell .marked {
   border-radius: 8px;
   font-size: 10px;
   background: rgba(224, 160, 90, .1);
-  color: #b9762f
+  color: var(--status-warning-fg)
 }
 
 .warn-line.subtle {
@@ -1267,8 +1231,8 @@ html[data-theme=dark] .cmp-cell .marked {
 }
 
 .ghost-button:hover:not(:disabled) {
-  border-color: #b9d0f6;
-  color: #4179d1
+  border-color: var(--line-brand);
+  color: var(--accent)
 }
 
 .ghost-button:disabled {
@@ -1288,7 +1252,7 @@ html[data-theme=dark] .cmp-cell .marked {
 }
 
 .clear-link:hover {
-  color: #e05a5a
+  color: var(--status-danger-fg)
 }
 
 .cmp-art {
@@ -1297,9 +1261,9 @@ html[data-theme=dark] .cmp-cell .marked {
   gap: 7px;
   padding: 13px 15px;
   border-radius: 22px;
-  background: linear-gradient(145deg, #f1f6ff, #e5efff);
+  background: linear-gradient(145deg, var(--illustration-from), var(--illustration-to));
   margin-bottom: 12px;
-  color: #5488df
+  color: var(--accent)
 }
 
 .cmp-sheet {
@@ -1307,10 +1271,10 @@ html[data-theme=dark] .cmp-cell .marked {
   width: 30px;
   height: 42px;
   padding: 8px 6px;
-  border: 1px solid #dce7f6;
+  border: 1px solid var(--border);
   border-radius: 5px;
-  background: #fff;
-  box-shadow: 0 4px 8px #476a9b14
+  background: var(--surface);
+  box-shadow: var(--shadow-card)
 }
 
 .cmp-sheet i {
@@ -1318,7 +1282,7 @@ html[data-theme=dark] .cmp-cell .marked {
   height: 3px;
   margin-bottom: 4px;
   border-radius: 3px;
-  background: #e2eaf5
+  background: var(--illustration-line)
 }
 
 .cmp-sheet i:nth-child(2) {
@@ -1326,26 +1290,7 @@ html[data-theme=dark] .cmp-cell .marked {
 }
 
 .cmp-sheet.alt i {
-  background: #d8ecdf
-}
-
-html[data-theme=dark] .cmp-art {
-  background: linear-gradient(145deg, #1f2d44, #243550);
-  color: #7fa9e8
-}
-
-html[data-theme=dark] .cmp-sheet {
-  background: #2b3a52;
-  border-color: #3a4a66;
-  box-shadow: none
-}
-
-html[data-theme=dark] .cmp-sheet i {
-  background: #3d4f6b
-}
-
-html[data-theme=dark] .cmp-sheet.alt i {
-  background: #3c5c47
+  background: var(--status-success-border)
 }
 
 @media (max-width: 1080px) {

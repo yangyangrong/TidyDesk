@@ -124,7 +124,7 @@ function scopeName(v: ApiVariable): string {
 .close-btn { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 4px; }
 .scope-tabs { display: flex; gap: 4px; margin-top: 12px; }
 .scope-tabs button { border: 1px solid var(--line); background: var(--soft); color: var(--muted); font-size: 10px; padding: 5px 14px; border-radius: 6px; cursor: pointer; }
-.scope-tabs button.active { background: var(--brand); color: #fff; border-color: var(--brand); }
+.scope-tabs button.active { background: var(--brand); color: var(--on-brand); border-color: var(--brand); }
 .scope-select { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .scope-select label { font-size: 10px; color: var(--muted); }
 .scope-select select { height: 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 10px; padding: 0 8px; }
@@ -139,9 +139,9 @@ function scopeName(v: ApiVariable): string {
 .eye-btn { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 2px; }
 .scope-name { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); }
 .type-tag { font-size: 9px; padding: 2px 6px; border-radius: 4px; background: var(--soft); color: var(--muted); text-align: center; }
-.type-tag.secret { background: rgba(224,160,90,.14); color: #b9762f; }
+.type-tag.secret { background: rgba(224,160,90,.14); color: var(--status-warning-fg); }
 .row-del { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 3px; }
-.row-del:hover { color: #c0563a; }
+.row-del:hover { color: var(--status-danger-fg); }
 .var-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 24px; color: var(--muted); font-size: 10px; }
 .var-add { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .add-title { font-size: 11px; font-weight: 700; color: var(--ink); margin-bottom: 8px; }

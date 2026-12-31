@@ -207,7 +207,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick));
 }
 
 .settings-nav a:hover {
-  color: #4179d1
+  color: var(--accent)
 }
 
 .setting-kbd {
@@ -227,7 +227,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick));
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface);
-  color: #4f8a68;
+  color: var(--status-success-fg);
   font-size: var(--fs-md);
   line-height: 1.6
 }
@@ -263,12 +263,12 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick));
 }
 
 .lang-trigger:hover {
-  border-color: #c9d8f5
+  border-color: var(--line-brand)
 }
 
 .lang-trigger.open {
-  border-color: #4179d1;
-  box-shadow: 0 0 0 2px #4179d11f
+  border-color: var(--accent);
+  box-shadow: var(--shadow-focus)
 }
 
 .lang-caret {
@@ -290,7 +290,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick));
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface);
-  box-shadow: 0 12px 28px #1b2a4826
+  box-shadow: var(--shadow-card)
 }
 
 .lang-menu button {
@@ -314,7 +314,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick));
 }
 
 .lang-menu button.chosen {
-  color: #4179d1
+  color: var(--accent)
 }
 
 .lang-native {

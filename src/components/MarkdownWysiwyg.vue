@@ -2766,10 +2766,10 @@ onBeforeUnmount(() => {
 
 .wb-host :deep(.md-mermaid-error) {
   padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, #e5484d 45%, var(--line));
+  border: 1px solid color-mix(in srgb, var(--status-danger-fg) 45%, var(--line));
   border-radius: 8px;
-  background: color-mix(in srgb, #e5484d 8%, var(--surface));
-  color: #d13438;
+  background: color-mix(in srgb, var(--status-danger-fg) 8%, var(--surface));
+  color: var(--status-danger-fg);
   font-family: 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
   font-size: 12px;
   line-height: 1.6;
@@ -2810,7 +2810,7 @@ onBeforeUnmount(() => {
 }
 
 .wb-host :deep(.md-math-error) {
-  color: #d13438;
+  color: var(--status-danger-fg);
   font-size: 12px;
 }
 

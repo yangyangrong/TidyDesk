@@ -253,7 +253,7 @@ function isVarRef(text: string): boolean {
 .kv-row input:not([type=checkbox]) { height: 30px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: 10px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 7px; width: 100%; }
 .kv-row input:focus { outline: 0; border-color: var(--brand); }
 .row-del { display: flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 4px; border-radius: 5px; }
-.row-del:hover { color: #e05a5a; background: var(--soft); }
+.row-del:hover { color: var(--status-danger-fg); background: var(--soft); }
 .add-row { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--brand); font-size: 10px; cursor: pointer; padding: 4px 2px; margin-top: 2px; }
 .var-tip { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 9px; color: var(--muted); margin-top: 10px; line-height: 1.6; }
 .var-tip code { background: var(--soft); color: var(--brand); padding: 1px 4px; border-radius: 4px; }
@@ -278,5 +278,5 @@ function isVarRef(text: string): boolean {
 .field-input.short { width: 160px; }
 .field-select:focus, .field-input:focus { outline: 0; border-color: var(--brand); }
 .check-row { display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--ink); margin: 12px 0; cursor: pointer; }
-.warn-line { display: flex; align-items: flex-start; gap: 6px; font-size: 10px; color: #b9762f; background: rgba(224,160,90,.1); padding: 8px 10px; border-radius: 7px; }
+.warn-line { display: flex; align-items: flex-start; gap: 6px; font-size: 10px; color: var(--status-warning-fg); background: rgba(224,160,90,.1); padding: 8px 10px; border-radius: 7px; }
 </style>

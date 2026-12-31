@@ -372,10 +372,10 @@ async function refreshSideData() { await loadAll(); }
 .studio-title h1 { flex: 0 0 auto; margin: 0; font-size: var(--fs-xl); white-space: nowrap; }
 .studio-title p { flex: 1 1 auto; min-width: 0; margin: 0; color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .title-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
-.env-chip { display: inline-flex; align-items: center; padding: 5px 10px; border-radius: 14px; font-size: 10px; background: rgba(70,170,110,.12); color: #2f855a; }
-.env-chip.prod { background: rgba(224,90,90,.12); color: #c0563a; }
+.env-chip { display: inline-flex; align-items: center; padding: 5px 10px; border-radius: 14px; font-size: 10px; background: rgba(70,170,110,.12); color: var(--status-success-fg); }
+.env-chip.prod { background: rgba(224,90,90,.12); color: var(--status-danger-fg); }
 .env-chip.none { background: var(--soft); color: var(--muted); }
-.desktop-warning { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: rgba(224,160,90,.12); color: #b9762f; font-size: 11px; }
+.desktop-warning { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: rgba(224,160,90,.12); color: var(--status-warning-fg); font-size: 11px; }
 
 .studio-shell { display: grid; grid-template-columns: 250px 1fr; gap: 12px; flex: 1; min-height: 0; margin-top: 14px; }
 .studio-sidebar { min-height: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
@@ -388,10 +388,10 @@ async function refreshSideData() { await loadAll(); }
 .req-tab:hover { background: var(--surface); }
 .req-tab.active { background: var(--surface); color: var(--ink); border-top: 2px solid var(--brand); font-weight: 600; }
 .tab-method { font-size: 8px; font-weight: 700; }
-.tab-method.get { color: #2f855a; } .tab-method.post { color: #4179d1; } .tab-method.put, .tab-method.patch { color: #b9762f; } .tab-method.delete { color: #c0453a; }
+.tab-method.get { color: var(--status-success-fg); } .tab-method.post { color: var(--accent); } .tab-method.put, .tab-method.patch { color: var(--status-warning-fg); } .tab-method.delete { color: var(--status-danger-fg); }
 .tab-name { overflow: hidden; text-overflow: ellipsis; }
 .tab-close { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 2px; display: inline-flex; }
-.tab-close:hover { color: #c0563a; }
+.tab-close:hover { color: var(--status-danger-fg); }
 .tab-add { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0 12px; display: inline-flex; align-items: center; }
 .tab-add:hover { color: var(--brand); }
 
@@ -399,10 +399,10 @@ async function refreshSideData() { await loadAll(); }
 .method-select { flex: 0 0 96px; height: 34px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); font-size: 11px; padding: 0 8px; cursor: pointer; }
 .url-input { flex: 1; min-width: 0; height: 34px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 10px; }
 .url-input:focus, .method-select:focus { outline: 0; border-color: var(--brand); }
-.send-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 16px; border: 0; border-radius: 7px; background: var(--brand); color: #fff; font-size: 11px; font-weight: 700; cursor: pointer; }
+.send-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 16px; border: 0; border-radius: 7px; background: var(--brand); color: var(--on-brand); font-size: 11px; font-weight: 700; cursor: pointer; }
 .send-btn:hover:not(:disabled) { filter: brightness(.94); }
 .send-btn:disabled { opacity: .5; cursor: not-allowed; }
-.cancel-btn { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 11px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: #c0563a; font-size: 10px; cursor: pointer; }
+.cancel-btn { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 11px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--status-danger-fg); font-size: 10px; cursor: pointer; }
 .save-btn { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); font-size: 11px; cursor: pointer; }
 .save-btn:hover { color: var(--brand); border-color: var(--brand); }
 .spin { animation: spin 1s linear infinite; }

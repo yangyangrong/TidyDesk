@@ -456,13 +456,13 @@ onBeforeUnmount(() => {
   place-items: center;
   padding: 0;
   border: 0;
-  color: #e05a5a;
+  color: var(--status-danger-fg);
   background: transparent;
   transition: all .15s
 }
 
 .image-remove:hover:not(:disabled) {
-  color: #c53535;
+  color: var(--status-danger-fg);
   background: rgba(224, 90, 90, .1);
   border-radius: 6px
 }
@@ -474,7 +474,7 @@ onBeforeUnmount(() => {
 
 .image-row.active {
   outline: none;
-  background: var(--soft, #eaf2ff)
+  background: var(--soft)
 }
 
 .image-row.bad {
@@ -486,18 +486,18 @@ onBeforeUnmount(() => {
   height: 34px;
   object-fit: cover;
   border-radius: 6px;
-  background: #e8ecf5;
+  background: var(--bg-subtle);
   flex: 0 0 auto
 }
 
 .inline-value {
-  color: var(--accent, #6d8cff);
+  color: var(--accent);
   margin-left: 4px
 }
 
 .range {
   width: 100%;
-  accent-color: var(--accent, #6d8cff)
+  accent-color: var(--accent)
 }
 
 .hint {
@@ -518,7 +518,7 @@ onBeforeUnmount(() => {
   width: 46px;
   height: 32px;
   padding: 2px;
-  border: 1px solid var(--border, #dde3ef);
+  border: 1px solid var(--border);
   border-radius: 8px;
   background: transparent
 }
@@ -536,7 +536,7 @@ onBeforeUnmount(() => {
   gap: 10px;
   align-items: center;
   padding: 14px;
-  border: 1px solid var(--border, #dde3ef);
+  border: 1px solid var(--border);
   border-radius: 12px;
   margin-bottom: 12px
 }
@@ -556,7 +556,7 @@ onBeforeUnmount(() => {
 .compare-image {
   height: 120px;
   border-radius: 9px;
-  background: repeating-conic-gradient(#edf0f6 0% 25%, #fff 0% 50%) 50%/16px 16px;
+  background: repeating-conic-gradient(var(--bg-subtle) 0% 25%, var(--surface) 0% 50%) 50%/16px 16px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -586,7 +586,7 @@ onBeforeUnmount(() => {
 }
 
 .saving-label {
-  color: var(--accent, #6d8cff);
+  color: var(--accent);
   font-weight: 600
 }
 

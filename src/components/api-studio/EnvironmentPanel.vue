@@ -144,9 +144,9 @@ async function removeVariable(v: ApiVariable) {
 .env-item:hover { background: var(--soft); }
 .env-item.selected { background: var(--soft); }
 .env-item-main { display: flex; align-items: center; gap: 5px; min-width: 0; }
-.active-mark { color: #2f855a; }
+.active-mark { color: var(--status-success-fg); }
 .env-name { font-size: 11px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.prod-badge { display: inline-flex; align-items: center; gap: 2px; font-size: 8px; color: #c0563a; background: rgba(224,90,90,.12); padding: 1px 4px; border-radius: 4px; }
+.prod-badge { display: inline-flex; align-items: center; gap: 2px; font-size: 8px; color: var(--status-danger-fg); background: rgba(224,90,90,.12); padding: 1px 4px; border-radius: 4px; }
 .env-item-actions { display: flex; gap: 1px; opacity: 0; }
 .env-item:hover .env-item-actions { opacity: 1; }
 .env-item-actions button { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 3px; }
@@ -158,7 +158,7 @@ async function removeVariable(v: ApiVariable) {
 .detail-head h3 { font-size: 14px; margin: 0 0 2px; color: var(--ink); }
 .rename-input { font-size: 14px; border: 1px solid var(--brand); border-radius: 6px; padding: 4px 8px; background: var(--surface); color: var(--ink); }
 .active-hint { font-size: 9px; color: var(--muted); }
-.prod-warn { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding: 8px 10px; border-radius: 7px; background: rgba(224,90,90,.1); color: #c0563a; font-size: 10px; }
+.prod-warn { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding: 8px 10px; border-radius: 7px; background: rgba(224,90,90,.1); color: var(--status-danger-fg); font-size: 10px; }
 .var-block { margin-top: 16px; }
 .var-title { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; color: var(--ink); margin-bottom: 8px; }
 .var-title em { font-style: normal; color: var(--muted); font-weight: 400; }
@@ -171,6 +171,6 @@ async function removeVariable(v: ApiVariable) {
 .secret-chk { display: inline-flex; align-items: center; gap: 3px; font-size: 9px; color: var(--muted); white-space: nowrap; }
 .var-add button { display: inline-flex; align-items: center; gap: 3px; height: 28px; border: 1px solid var(--line); background: var(--surface); color: var(--brand); font-size: 10px; border-radius: 6px; padding: 0 8px; cursor: pointer; }
 .row-del { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 3px; }
-.row-del:hover { color: #c0563a; }
+.row-del:hover { color: var(--status-danger-fg); }
 .empty-detail { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: 11px; }
 </style>

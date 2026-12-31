@@ -101,7 +101,7 @@ function toggle() {
 }
 
 .jt-key {
-  color: #4179d1;
+  color: var(--accent);
   white-space: pre
 }
 
@@ -142,19 +142,19 @@ function toggle() {
 }
 
 .jt-scalar.string {
-  color: #2f855a
+  color: var(--status-success-fg)
 }
 
 .jt-scalar.number {
-  color: #b9762f
+  color: var(--status-warning-fg)
 }
 
 .jt-scalar.boolean {
-  color: #7a5af8
+  color: var(--violet)
 }
 
 .jt-scalar.null {
-  color: #8a94a6
+  color: var(--text-subtle)
 }
 
 .jt-children {
@@ -167,19 +167,4 @@ function toggle() {
   color: var(--muted)
 }
 
-html[data-theme=dark] .jt-key {
-  color: #9cc4ff
-}
-
-html[data-theme=dark] .jt-scalar.string {
-  color: #7fd3a3
-}
-
-html[data-theme=dark] .jt-scalar.number {
-  color: #e0b070
-}
-
-html[data-theme=dark] .jt-scalar.boolean {
-  color: #b9a8ff
-}
 </style>

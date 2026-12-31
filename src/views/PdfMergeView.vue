@@ -404,7 +404,7 @@ function pageStart(i: number): number {
 }
 
 .pdf-row.invalid {
-  border-color: #e0a05a;
+  border-color: var(--status-warning-border);
   background: rgba(224, 160, 90, .06)
 }
 
@@ -416,13 +416,13 @@ function pageStart(i: number): number {
 
 .pdf-order {
   font-size: 10px;
-  color: #4179d1;
+  color: var(--accent);
   font-weight: 700;
   flex: 0 0 auto
 }
 
 .pdf-icon {
-  color: #e05a5a;
+  color: var(--status-danger-fg);
   flex: 0 0 auto
 }
 
@@ -448,11 +448,11 @@ function pageStart(i: number): number {
 }
 
 .pdf-info .row-error {
-  color: #d98a3a
+  color: var(--status-warning-fg)
 }
 
 .lock-badge {
-  color: #d98a3a;
+  color: var(--status-warning-fg);
   flex: 0 0 auto
 }
 
@@ -473,7 +473,7 @@ function pageStart(i: number): number {
 
 .row-actions button:hover:not(:disabled) {
   background: var(--soft);
-  color: #4179d1
+  color: var(--accent)
 }
 
 .row-actions button:disabled {
@@ -506,8 +506,8 @@ function pageStart(i: number): number {
 }
 
 .dir-pick:hover {
-  color: #4179d1;
-  border-color: #4179d1
+  color: var(--accent);
+  border-color: var(--accent)
 }
 
 .check-row {
@@ -521,7 +521,7 @@ function pageStart(i: number): number {
 }
 
 .check-row input {
-  accent-color: #3478f6
+  accent-color: var(--brand)
 }
 
 .organize-stats {
@@ -544,7 +544,7 @@ function pageStart(i: number): number {
 
 .organize-stats b {
   font-size: 16px;
-  color: #4179d1
+  color: var(--accent)
 }
 
 .organize-stats span {
@@ -588,7 +588,7 @@ function pageStart(i: number): number {
 }
 
 .seg-idx {
-  color: #4179d1;
+  color: var(--accent);
   font-weight: 700;
   flex: 0 0 auto
 }
@@ -616,7 +616,7 @@ function pageStart(i: number): number {
   padding: 8px 10px;
   border-radius: 8px;
   background: rgba(224, 160, 90, .1);
-  color: #b9762f;
+  color: var(--status-warning-fg);
   font-size: 10px
 }
 
@@ -636,6 +636,6 @@ function pageStart(i: number): number {
 }
 
 .clear-link:hover {
-  color: #e05a5a
+  color: var(--status-danger-fg)
 }
 </style>

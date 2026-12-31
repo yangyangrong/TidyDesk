@@ -530,7 +530,7 @@ onBeforeUnmount(() => {
 
 .mode-tabs button.active {
   background: var(--surface);
-  color: #4179d1;
+  color: var(--accent);
   font-weight: 700;
   box-shadow: 0 1px 4px rgba(20, 40, 80, .08)
 }
@@ -550,8 +550,8 @@ onBeforeUnmount(() => {
 
 .json-area:focus {
   outline: 0;
-  border-color: #8fb4f1;
-  box-shadow: 0 0 0 3px #3478f614
+  border-color: var(--line-brand);
+  box-shadow: var(--shadow-ring)
 }
 
 .paste-hint {
@@ -560,7 +560,7 @@ onBeforeUnmount(() => {
   gap: 6px;
   margin-top: 8px;
   font-size: 10px;
-  color: #b9762f;
+  color: var(--status-warning-fg);
   background: rgba(224, 160, 90, .1);
   padding: 8px 10px;
   border-radius: 7px
@@ -590,7 +590,7 @@ onBeforeUnmount(() => {
 }
 
 .picked-row svg {
-  color: #4179d1;
+  color: var(--accent);
   flex: 0 0 auto
 }
 
@@ -612,7 +612,7 @@ onBeforeUnmount(() => {
 }
 
 .picked-row button:hover {
-  color: #e05a5a;
+  color: var(--status-danger-fg);
   background: var(--soft)
 }
 
@@ -654,24 +654,17 @@ onBeforeUnmount(() => {
 
 .json-mode button:hover,
 .json-indent button:hover {
-  border-color: #b9d0f6;
-  color: #5285d4
+  border-color: var(--line-brand);
+  color: var(--accent)
 }
 
 .json-mode button.chosen,
 .json-indent button.chosen {
-  border-color: #8cb2f5;
-  background: #edf4ff;
-  color: #3977d8;
+  border-color: var(--line-brand);
+  background: var(--soft);
+  color: var(--accent);
   font-weight: 600;
-  box-shadow: 0 0 0 2px #3478f60c
-}
-
-html[data-theme=dark] .json-mode button.chosen,
-html[data-theme=dark] .json-indent button.chosen {
-  background: #1e3550;
-  border-color: #3f6fae;
-  color: #9cc4ff
+  box-shadow: var(--shadow-focus)
 }
 
 .option-block .check-row {
@@ -701,8 +694,8 @@ html[data-theme=dark] .json-indent button.chosen {
 }
 
 .dir-pick:hover {
-  color: #4179d1;
-  border-color: #4179d1
+  color: var(--accent);
+  border-color: var(--accent)
 }
 
 .json-stats {
@@ -725,7 +718,7 @@ html[data-theme=dark] .json-indent button.chosen {
 
 .json-stats b {
   font-size: 14px;
-  color: #4179d1
+  color: var(--accent)
 }
 
 .json-stats span {
@@ -746,22 +739,12 @@ html[data-theme=dark] .json-indent button.chosen {
 
 .json-valid {
   background: rgba(70, 170, 110, .12);
-  color: #2f855a
+  color: var(--status-success-fg)
 }
 
 .json-invalid {
   background: rgba(224, 120, 90, .12);
-  color: #c0563a
-}
-
-html[data-theme=dark] .json-valid {
-  background: rgba(70, 170, 110, .16);
-  color: #7fd3a3
-}
-
-html[data-theme=dark] .json-invalid {
-  background: rgba(224, 120, 90, .16);
-  color: #f0a48c
+  color: var(--status-danger-fg)
 }
 
 .json-valid svg,
@@ -815,7 +798,7 @@ html[data-theme=dark] .json-invalid {
 
 .seg-switch button.chosen {
   background: var(--surface);
-  color: #4179d1;
+  color: var(--accent);
   font-weight: 700;
   box-shadow: 0 1px 3px rgba(20, 40, 80, .1)
 }
@@ -836,7 +819,7 @@ html[data-theme=dark] .json-invalid {
 }
 
 .seg-link:hover {
-  color: #4179d1
+  color: var(--accent)
 }
 
 .json-tree {
@@ -880,7 +863,7 @@ html[data-theme=dark] .json-invalid {
   border-radius: 8px;
   font-size: 10px;
   background: rgba(224, 160, 90, .1);
-  color: #b9762f
+  color: var(--status-warning-fg)
 }
 
 .warn-line.subtle {
@@ -907,8 +890,8 @@ html[data-theme=dark] .json-invalid {
 }
 
 .ghost-button:hover:not(:disabled) {
-  border-color: #b9d0f6;
-  color: #4179d1
+  border-color: var(--line-brand);
+  color: var(--accent)
 }
 
 .ghost-button:disabled {
@@ -928,7 +911,7 @@ html[data-theme=dark] .json-invalid {
 }
 
 .clear-link:hover {
-  color: #e05a5a
+  color: var(--status-danger-fg)
 }
 
 @media (max-width: 980px) {

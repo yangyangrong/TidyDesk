@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TidyDesk UI 设计评审与优化方案</title>
+<style>
+:root{
+  --bg:#f5f7fc; --surface:#fff; --ink:#1e2b45; --muted:#5b6b82; --line:#e3eaf5;
+  --brand:#2563eb; --brand-soft:#eaf2ff; --p0:#c93b3b; --p0-bg:#fef1f1;
+  --p1:#c2760d; --p1-bg:#fff7e8; --p2:#2b7a58; --p2-bg:#eef9f3;
+  --radius:12px; --shadow:0 4px 20px #1e2b450d;
+  font-family:'DM Sans','Noto Sans SC',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  color:var(--ink); background:var(--bg); font-size:14px; line-height:1.7;
+}
+*{box-sizing:border-box}
+body{margin:0;padding:0 24px 80px}
+.wrap{max-width:1080px;margin:0 auto}
+header{padding:56px 0 28px;border-bottom:1px solid var(--line)}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;color:var(--brand);font-size:12px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase}
+h1{font-size:32px;line-height:1.25;margin:10px 0 8px;letter-spacing:-.6px}
+.sub{color:var(--muted);margin:0}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.meta span{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:12px;color:var(--muted)}
+section{margin-top:40px}
+h2{font-size:21px;margin:0 0 6px;letter-spacing:-.3px;display:flex;align-items:center;gap:10px}
+h2 .num{width:26px;height:26px;border-radius:8px;background:var(--brand-soft);color:var(--brand);display:inline-grid;place-items:center;font-size:12px;font-weight:700}
+.lead{color:var(--muted);margin:0 0 18px}
+.grid{display:grid;gap:14px}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px 20px}
+.stat b{display:block;font-size:27px;line-height:1.2;color:var(--ink);letter-spacing:-.5px}
+.stat small{display:block;color:var(--muted);font-size:12px;margin-top:4px}
+.stat.warn b{color:var(--p0)}
+ul{margin:8px 0 0;padding-left:20px}
+li{margin:6px 0}
+.tag{display:inline-flex;align-items:center;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700;letter-spacing:.3px}
+.p0{color:var(--p0);background:var(--p0-bg)}
+.p1{color:var(--p1);background:var(--p1-bg)}
+.p2{color:var(--p2);background:var(--p2-bg)}
+.issue{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px 20px;margin-bottom:12px;box-shadow:var(--shadow)}
+.issue-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.issue-head h3{font-size:15px;margin:0;font-weight:650}
+.issue p{margin:8px 0 0;color:#41516b}
+.issue .fix{margin-top:10px;padding:10px 12px;background:#f6f9ff;border-left:3px solid var(--brand);border-radius:0 8px 8px 0;font-size:13px}
+.issue .fix b{color:var(--brand)}
+code{font-family:'SFMono-Regular',ui-monospace,Menlo,Consolas,monospace;font-size:12px;background:#eef3fb;color:#28487e;padding:1px 5px;border-radius:4px}
+pre{background:#18253c;color:#e3ecfa;border-radius:10px;padding:16px 18px;overflow:auto;font-size:12px;line-height:1.65;margin:12px 0 0}
+pre code{background:none;color:inherit;padding:0}
+table{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;font-size:13px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line)}
+th{background:#f8fafe;font-weight:650;color:#41516b}
+tr:last-child td{border-bottom:0}
+.pass{color:var(--p2);font-weight:650}
+.fail{color:var(--p0);font-weight:650}
+.large{color:var(--p1);font-weight:650}
+.roadmap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.phase{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;box-shadow:var(--shadow)}
+.phase .kicker{font-size:11px;font-weight:700;letter-spacing:1px;color:var(--brand);text-transform:uppercase}
+.phase h3{font-size:16px;margin:6px 0 10px}
+.phase ul{padding-left:18px;font-size:13px}
+.demo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.demo-box{border-radius:10px;padding:14px;border:1px solid var(--line);font-size:12px}
+.demo-bad{background:#1c273b;color:#e7edf8;border-color:#354158}
+.demo-bad .line{height:1px;background:#edf0f5;margin:12px 0}
+.demo-bad .chip{display:inline-block;background:#eaf2ff;color:#3478f6;padding:3px 9px;border-radius:6px}
+.demo-good{background:#1c273b;color:#e7edf8;border-color:#354158}
+.demo-good .line{height:1px;background:#354158;margin:12px 0}
+.demo-good .chip{display:inline-block;background:#263b5e;color:#cfe0ff;padding:3px 9px;border-radius:6px}
+footer{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+@media(max-width:860px){.g4,.g2,.roadmap,.demo{grid-template-columns:1fr}}
+@media print{body{background:#fff;padding:0}.card,.issue,.phase{box-shadow:none;break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="eyebrow">UI Design Review · TidyDesk 0.1.0</div>
+  <h1>现有 UI 设计评审与优化方案</h1>
+  <p class="sub">基于 43 个 Vue 视图/组件、2 份全局样式表与浅/深双主题真实渲染结果的系统评审</p>
+  <div class="meta">
+    <span>评审日期：2026-12-30</span>
+    <span>范围：主框架、首页、工具中心、13 个工具工作台、Markdown 工作区</span>
+    <span>标准：WCAG 2.1 AA / 桌面应用设计系统</span>
+  </div>
+</header>
+
+<section>
+  <h2><span class="num">01</span>总体判断</h2>
+  <p class="lead">视觉方向已经成立，具备清晰的品牌辨识度；当前主要短板不是「不好看」，而是<strong>设计系统尚未收敛</strong>——深色主题、组件规范、可访问性三块的完成度明显落后于首页。</p>
+  <div class="grid g4">
+    <div class="card stat"><b>0</b><small><code>:focus-visible</code> 键盘焦点样式</small></div>
+    <div class="card stat warn"><b>457</b><small><code>style.css</code> 中硬编码色值</small></div>
+    <div class="card stat warn"><b>22</b><small>原生 confirm/alert/prompt 弹窗</small></div>
+    <div class="card stat warn"><b>13</b><small>无点击行为的「使用帮助」按钮</small></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card">
+      <h3 style="margin:0 0 8px;font-size:15px">做得好的地方</h3>
+      <ul>
+        <li><strong>品牌有记忆点</strong>：午夜蓝侧栏 + 淡蓝画布 + 蓝色渐变 + 文件夹插画，避开了通用管理后台模板感（<code>src/style.css:567-856</code>）。</li>
+        <li><strong>基础 Token 已起步</strong>：<code>--fs-*</code> 字号阶梯、<code>--surface/--line/--radius/--shadow</code> 与明暗切换开关均已落地。</li>
+        <li><strong>效率设计到位</strong>：侧栏折叠、⌘K 全局搜索、专注模式（Ctrl+Shift+F）、工具页头单行压缩，符合重度桌面工具使用习惯。</li>
+        <li><strong>Markdown 工作区自成体系</strong>：预览与所见即所得共用 <code>.md-doc</code> 排版，独立主题、大纲、查找、状态栏完整度高。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3 style="margin:0 0 8px;font-size:15px">核心结论</h3>
+      <ul>
+        <li>首页完成度约 <strong>85%</strong>，工具中心约 <strong>60%</strong>，工具工作台约 <strong>55%</strong>，深色主题约 <strong>35%</strong>。</li>
+        <li>深色主题不是「再补几条覆盖」的问题：457 处硬编码颜色散布在 22 个 scoped 样式块中，必须转为语义 Token 才能根治。</li>
+        <li>用户信任链上的细节（原生弹窗、空帮助按钮、对比度不足）会持续削弱「本地、安全、专业」的品牌承诺。</li>
+        <li>建议按 <strong>P0 可访问性 + 深色基线 → P1 组件统一 → P2 打磨</strong> 推进，不推翻现有风格。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">02</span>P0 阻断级问题（优先修复）</h2>
+  <p class="lead">影响可用性、可读性或品牌一致性，建议第一时间处理。</p>
+
+  <div class="issue">
+    <div class="issue-head"><span class="tag p0">P0-1</span><h3>深色主题未完成，出现刺眼白线与白块</h3></div>
+    <p><strong>证据：</strong>22 个带 <code>&lt;style scoped&gt;</code> 的 Vue 文件中仅 3 个写了 <code>html[data-theme=dark]</code> 覆盖（<code>JsonTree.vue</code>、<code>TextCompareView.vue</code>、<code>TextJsonView.vue</code>）；<code>src/style.css</code> 有 457 处硬编码 hex、仅 34 处 dark 覆盖。真实深色渲染中：<code>.rule-divider</code>（<code>style.css:1517</code>）、<code>.step-line</code>（:1322）表现为亮白横线；<code>.preview-illustration</code>（:1710）与图片压缩页空态插画呈白色发光块；<code>.count-tag</code>、<code>.select-files</code>、<code>.local-chip</code>、首页 <code>.icon-0…5</code> 仍为浅色底。</p>
+    <div class="fix"><b>方案：</b>建立语义层 Token（<code>--bg-subtle</code>、<code>--border-subtle</code>、<code>--icon-tint-*</code>、<code>--surface-raised</code>、<code>--status-*</code>），把组件内硬编码色值全部替换为 Token；仅保留品牌色板在项目级基础层。新增构建门禁（如 <code>grep -o '#[0-9a-fA-F]\{3,8\}' src/**/*.vue</code> 超出白名单即报错），防止新页面再引入硬编码浅色。</div>
+    <div class="demo">
+      <div class="demo-box demo-bad"><strong>现状（深色下）</strong><div class="line"></div><span class="chip">0 个文件</span> <span class="chip">选择文件</span><br>浅色 chip 与纯白分隔线在深底上产生视觉跳变</div>
+      <div class="demo-box demo-good"><strong>目标（语义 Token）</strong><div class="line"></div><span class="chip">0 个文件</span> <span class="chip">选择文件</span><br>所有表面、描边、图标底色均由主题 Token 派生</div>
+    </div>
+  </div>
+
+  <div class="issue">
+    <div class="issue-head"><span class="tag p0">P0-2</span><h3>键盘可访问性几乎为零，且主动移除了焦点轮廓</h3></div>
+    <p><strong>证据：</strong>全项目 <code>:focus-visible</code> 出现 <strong>0 次</strong>、<code>prefers-reduced-motion</code> <strong>0 次</strong>；<code>style.css:1576 / 2672 / 3152</code> 与 <code>markdown.css:526 / 824</code> 等多处使用 <code>outline: 0</code>/<code>outline: none</code> 且无替代焦点态。仅 22 处 <code>aria-*</code>，集中在 Markdown 与设置弹窗；主导航、工具卡片、搜索结果均无键盘命中顺序与当前项语义。</p>
+    <div class="fix"><b>方案：</b>全局增加 <code>:where(button,a,input,select,textarea,[tabindex]):focus-visible{outline:2px solid var(--brand);outline-offset:2px}</code>；删除无替代的 <code>outline:0</code>；为 ⌘K 搜索结果补 <code>aria-activedescendant</code> + ↑↓ 选择（目前 footer 写了「↑↓ 选择」提示但未见实现）；为侧栏 nav、tool-card 补 <code>aria-current</code> / <code>aria-pressed</code>；增加 <code>@media (prefers-reduced-motion: reduce)</code> 关闭位移与旋转动画。</div>
+  </div>
+
+  <div class="issue">
+    <div class="issue-head"><span class="tag p0">P0-3</span><h3>浅色主题文本对比度普遍低于 WCAG AA 4.5:1</h3></div>
+    <p><strong>证据：</strong><code>--muted: #8792a6</code> 在白底仅 3.14:1、在画布 <code>#f4f7ff</code> 仅 2.93:1；<code>#9aa7b7</code>、<code>#a3afc0</code>、<code>#afbdd1</code> 等辅助灰低至 1.91–2.45:1；品牌按钮白字在 <code>#3478f6</code> 上 4.07:1（仅达大字 AA）。详见第 03 节实测表。</p>
+    <div class="fix"><b>方案：</b>浅色 <code>--muted</code> 调至 <code>#5b6b82</code>（白底 5.43:1、画布 5.06:1），最弱说明文字不低于 <code>#64748b</code>（4.76:1）；主按钮渐变整体加深一档至 <code>#2563eb → #3b82f6</code>（白字 ≥ 5.17:1）；深色 <code>--muted</code> 现有 <code>#a2afc4</code> 已达 6.24:1，可保留。</div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">03</span>对比度实测（WCAG 2.1）</h2>
+  <p class="lead">按相对亮度公式实测现有色值；正文与辅助文字均需 ≥ 4.5:1。</p>
+  <table>
+    <thead><tr><th>用途 / 色值</th><th>背景</th><th>实测</th><th>判定</th><th>建议</th></tr></thead>
+    <tbody>
+      <tr><td><code>--muted #8792a6</code></td><td><code>#ffffff</code></td><td>3.14:1</td><td class="large">仅大字 AA</td><td>改 <code>#5b6b82</code> → 5.43:1</td></tr>
+      <tr><td><code>--muted #8792a6</code></td><td><code>#f4f7ff</code></td><td>2.93:1</td><td class="fail">未通过</td><td>改 <code>#5b6b82</code> → 5.06:1</td></tr>
+      <tr><td><code>#9aa7b7</code> 辅助文字</td><td><code>#ffffff</code></td><td>2.45:1</td><td class="fail">未通过</td><td>改 <code>#64748b</code> → 4.76:1</td></tr>
+      <tr><td><code>#a3afc0</code> 提示文字</td><td><code>#ffffff</code></td><td>2.22:1</td><td class="fail">未通过</td><td>改 <code>#64748b</code> → 4.76:1</td></tr>
+      <tr><td><code>#afbdd1</code> 箭头/图标</td><td><code>#ffffff</code></td><td>1.91:1</td><td class="fail">未通过</td><td>非文字图标 ≥ 3:1，改 <code>#8b9cb3</code></td></tr>
+      <tr><td><code>#73829a</code> 表单标签</td><td><code>#ffffff</code></td><td>3.90:1</td><td class="large">仅大字 AA</td><td>改 <code>#475569</code> → 7.58:1</td></tr>
+      <tr><td><code>#ffffff</code> 主按钮文字</td><td><code>#3478f6</code></td><td>4.07:1</td><td class="large">仅大字 AA</td><td>改 <code>#2563eb</code> → 5.17:1</td></tr>
+      <tr><td><code>--muted #a2afc4</code></td><td><code>#222d40</code>（深）</td><td>6.24:1</td><td class="pass">AA 通过</td><td>保留</td></tr>
+      <tr><td><code>#9fb2cf</code> 侧栏子项</td><td><code>#172b4d</code></td><td>6.54:1</td><td class="pass">AA 通过</td><td>保留</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2><span class="num">04</span>P1 高优先问题（一致性与完整度）</h2>
+
+  <div class="issue">
+    <div class="issue-head"><span class="tag p1">P1-1</span><h3>工具工作台「统一交互规范」未真正统一</h3></div>
+    <p><strong>证据：</strong>PRD 5.3 要求「选择/配置/预览/确认/进度/结果/打开目录」一致。实际 13 个工具页中仅 <code>RenameView</code>、<code>OrganizeView</code> 有顶部 <code>.stepper</code>，但全部页面仍写着 <code>STEP 01 / 02 / 03</code>；<code>.output-location</code> 仅 8 个页面有；主按钮分散为 <code>.run-button</code> 与各页私有样式；部分页（<code>TextCompareView</code>、<code>TextJsonView</code>、<code>PdfMergeView</code>）甚至出现 2 个 <code>run-button</code>。</p>
+    <div class="fix"><b>方案：</b>抽出 <code>ToolWorkspaceShell</code>（统一页头 + 可选 Stepper + 左配置/右预览双栏 + 底部固定 ActionBar）与 <code>DropZone</code>、<code>OutputPicker</code>、<code>ProgressBanner</code>、<code>ResultBanner</code>、<code>EmptyPreview</code> 五个原子组件；统一主/次/危险按钮层级与「主按钮固定在右栏底部」的位置规则。无文件输出的纯文本工具隐藏输出目录块，但保留进度与结果反馈。</div>
+  </div>
+
+  <div class="issue">
+    <div class="issue-head"><span class="tag p1">P1-2</span><h3>22 处浏览器原生弹窗割裂桌面质感</h3></div>
+    <p><strong>证据：</strong><code>ApiStudioView.vue</code> 独占 19 处 <code>confirm/alert/prompt</code>（<code>:107-249</code>），其余分布在 <code>RenameView:114</code>、<code>OrganizeView:173</code>、<code>DuplicatesView:146,208</code>、<code>TasksView:25</code>。原生弹窗无法跟随深浅主题、不可键盘定制、破坏自绘窗口的统一感。</p>
+    <div class="fix"><b>方案：</b>新增 <code>ConfirmDialog</code>（危险操作红字 + 明确后果说明 + 默认安全焦点）、<code>PromptDialog</code>（表单校验）、<code>Toast</code>（成功/失败轻反馈），复用现有 <code>.settings-shade</code> 遮罩体系，先替换 ApiStudio 的 19 处。</div>
+  </div>
+
+  <div class="issue">
+    <div class="issue-head"><span class="tag p1">P1-3</span><h3>帮助入口是「假交互」</h3></div>
+    <p><strong>证据：</strong>13 个工具页的 <code>&lt;button class="help-button"&gt;使用帮助&lt;/button&gt;</code> 均无 <code>@click</code>；<code>RenameView:346</code>、<code>OrganizeView:445</code>、<code>DuplicatesView:414</code> 的 <code>&lt;a&gt;查看帮助&lt;/a&gt;</code> 无 href/事件；<code>ShellView.vue:386</code> 顶栏「?」同样无点击。</p>
+    <div class="fix"><b>方案：</b>统一接入工具级帮助抽屉（含步骤说明、输出目录说明、隐私提示与常见错误），顶栏「?」打开全局帮助/快捷键速查；在帮助内容就绪前先禁用或隐藏按钮，避免可点无响应。</div>
+  </div>
+
+  <div class="issue">
+    <div class="issue-head"><span class="tag p1">P1-4</span><h3>工具中心与首页视觉断层、信息未达 PRD</h3></div>
+    <p><strong>证据：</strong>首页 <code>.tool-icon</code> 使用 <code>icon-0…5</code> 六色图标底（<code>HomeView.vue:88</code>），而 <code>ToolCenterView.vue:58</code> 未传色彩类，所有工具都是同一白底黑线图标；卡片只展示名称与描述，缺少 PRD 5.2 要求的<strong>收藏状态、工具来源、版本、详情入口</strong>；分类批量重复出现 3 个相同图标（文件处理三项均为 Files）。</p>
+    <div class="fix"><b>方案：</b>抽取统一 <code>ToolCard</code> 组件：按 <code>categoryKey</code> 映射图标与柔和色板（浅/深各一套），右上角收藏星标，副行元信息「来源 · 版本」，hover 出现「详情 / 打开」双动作；与首页常用工具、全局搜索结果复用同一卡片语言。</div>
+  </div>
+
+  <div class="issue">
+    <div class="issue-head"><span class="tag p1">P1-5</span><h3>主题切换逻辑在顶栏与设置页分叉</h3></div>
+    <p><strong>证据：</strong><code>ShellView.vue:317-320</code> 顶栏 <code>changeTheme</code> 用 <code>store.theme === 'dark' ? 'light' : 'dark'</code>，未考虑 system 的实际解析结果，且 system 模式下图标恒为月亮（<code>ShellView.vue:389-392</code>）；<code>SettingsPanel.vue:28-31</code> 则直接写 <code>dataset.theme</code>，绕过 store 的 <code>applyTheme</code>。</p>
+    <div class="fix"><b>方案：</b>在 <code>stores/app.ts</code> 定义唯一 <code>resolvedTheme</code>（computed，监听系统 media query），顶栏图标、切换动作、设置页全部只改 <code>store.theme</code>，由 <code>applyTheme</code> 单点同步 <code>dataset.theme</code>。</div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">05</span>P2 打磨建议</h2>
+  <div class="grid g2">
+    <div class="card">
+      <h3 style="margin:0 0 8px;font-size:15px">字号与信息密度</h3>
+      <p style="margin:0;color:#41516b">字号阶梯已建（10–22px），但 <code>--fs-2xs:10px</code> / <code>--fs-xs:11px</code> 覆盖大量正文辅助信息，长时间阅读吃力。建议把最小字号提到 <strong>12px</strong>，正文 14px，卡片标题 16px，页标题 20px；提供全局「界面缩放」偏好（复用 Markdown 已有的字号偏好机制）。</p>
+    </div>
+    <div class="card">
+      <h3 style="margin:0 0 8px;font-size:15px">交互目标与状态完整度</h3>
+      <p style="margin:0;color:#41516b">图标按钮多为 26–34px、侧栏子项 32px、<code>.rule-options</code> 30px。桌面端建议最小点击区 <strong>32×32</strong>，主操作 <strong>36px</strong>；补齐 disabled / loading / active 三态的统一 token 与 150ms 动效曲线，避免各页自行 <code>transition: all .15s</code>。</p>
+    </div>
+    <div class="card">
+      <h3 style="margin:0 0 8px;font-size:15px">窗口弹性</h3>
+      <p style="margin:0;color:#41516b"><code>body/.window</code> 固定 <code>min-width:1100px; min-height:720px</code>，<code>.rename-grid</code> 双列最窄需约 853px + 244px 侧栏。建议增加 1100–1280px 断点：侧栏自动折叠为 68px、卡片内边距收紧、双栏比例改为 1:1，避免用户拉伸窗口时出现横向滚动或内容挤压。</p>
+    </div>
+    <div class="card">
+      <h3 style="margin:0 0 8px;font-size:15px">首页信息架构与品牌称呼</h3>
+      <p style="margin:0;color:#41516b">PRD 要求首页含常用工作流、创建工具入口、可自定义常用工具，当前以 6 个硬编码热门工具 + 隐私卡填充，900px 高窗口底部留白明显。另「TidyDesk / 轻办公 / 轻办公工具箱」混用，建议明确「TidyDesk」为产品名、「轻办公」为副标语，顶栏面包屑根节点统一为 TidyDesk。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">06</span>设计系统优化方案</h2>
+  <p class="lead">不推翻现有蓝白风格，采用「基础色板 → 语义 Token → 组件 Token」三层收敛，让深色主题和组件一致性成为默认结果。</p>
+  <div class="card">
+    <h3 style="margin:0 0 6px;font-size:15px">第一层：基础色板（与主题无关）</h3>
+    <pre><code>:root {
+  --blue-50:#eaf2ff; --blue-100:#d6e6ff; --blue-500:#3478f6; --blue-600:#2563eb;
+  --slate-900:#172b4d; --slate-700:#475569; --slate-500:#64748b;
+  --green-500:#3fa676; --amber-500:#d98a2b; --red-500:#d64b4b;
+}</code></pre>
+    <h3 style="margin:18px 0 6px;font-size:15px">第二层：语义 Token（浅色默认，深色整块覆写）</h3>
+    <pre><code>:root {
+  --canvas:#f4f7ff;        --surface:#fff;         --surface-raised:#f8faff;
+  --ink:#1e2b45;           --muted:#5b6b82;        --subtle:#64748b;
+  --line:#e3eaf5;          --border-subtle:#edf1f8;
+  --brand:#2563eb;         --brand-ink:#fff;
+  --icon-blue-bg:#eaf2ff;  --icon-orange-bg:#fff1e3; /* 分类色板，深色另覆写 */
+  --radius-sm:8px; --radius-md:12px; --radius-lg:20px;
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-6:24px;
+  --motion-fast:150ms cubic-bezier(.2,.8,.2,1);
+}
+html[data-theme=dark] {
+  --canvas:#182336;        --surface:#222d40;      --surface-raised:#2a3850;
+  --ink:#e7edf8;           --muted:#a2afc4;        --subtle:#b6c4da;
+  --line:#354158;          --border-subtle:#2e3b52;
+  --brand:#60a5fa;         --brand-ink:#12213a;
+  --icon-blue-bg:#263b5e;  --icon-orange-bg:#44372b;
+}</code></pre>
+    <h3 style="margin:18px 0 6px;font-size:15px">第三层：组件基线（取代各页重复定义）</h3>
+    <pre><code>:where(button,a,input,select,textarea,[tabindex]):focus-visible {
+  outline:2px solid var(--brand); outline-offset:2px;
+}
+.btn { height:36px; border-radius:var(--radius-sm); font-weight:600;
+       display:inline-flex; align-items:center; gap:6px; cursor:pointer; }
+.btn--primary { background:var(--brand); color:var(--brand-ink); }
+.btn--secondary { background:var(--surface); border:1px solid var(--line); color:var(--ink); }
+.btn:disabled { opacity:.5; cursor:not-allowed; }
+.card-surface { background:var(--surface); border:1px solid var(--line);
+                border-radius:var(--radius-md); }
+.divider { height:1px; background:var(--border-subtle); }
+@media (prefers-reduced-motion: reduce) {
+  *,*::before,*::after { animation-duration:.01ms !important; transition-duration:.01ms !important; }
+}</code></pre>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h3 style="margin:0 0 10px;font-size:15px">建议沉淀的核心组件（按投入产出比排序）</h3>
+    <table>
+      <thead><tr><th>组件</th><th>解决什么问题</th><th>复用范围</th></tr></thead>
+      <tbody>
+        <tr><td><code>ToolWorkspaceShell</code></td><td>统一页头、步骤条、双栏与底部操作区</td><td>13 个工具工作台</td></tr>
+        <tr><td><code>ToolCard</code></td><td>统一分类图标色板、收藏、来源/版本与详情入口</td><td>首页、工具中心、收藏页、搜索</td></tr>
+        <tr><td><code>ConfirmDialog / PromptDialog / Toast</code></td><td>替换 22 处原生弹窗与散落 notice</td><td>全站，优先 ApiStudio</td></tr>
+        <tr><td><code>EmptyPreview / ResultBanner</code></td><td>深色空态白块与结果反馈不一致</td><td>全部工具页</td></tr>
+        <tr><td><code>HelpDrawer</code></td><td>激活 13 个空帮助按钮</td><td>工具页 + 顶栏「?」</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">07</span>分阶段落地路线图</h2>
+  <div class="roadmap">
+    <div class="phase">
+      <div class="kicker">Phase 1 · 基线修复</div>
+      <h3>可读性与可访问性</h3>
+      <ul>
+        <li>语义 Token 落地，清理 <code>style.css</code> 与 scoped 样式中的硬编码浅色</li>
+        <li>浅/深双主题逐页验收，消除白线与白块</li>
+        <li>对比度调整至 AA，全站补 <code>:focus-visible</code> 与 reduced-motion</li>
+        <li>统一 <code>resolvedTheme</code> 与顶栏切换逻辑</li>
+      </ul>
+    </div>
+    <div class="phase">
+      <div class="kicker">Phase 2 · 组件收敛</div>
+      <h3>统一工作台语言</h3>
+      <ul>
+        <li>抽出 <code>ToolWorkspaceShell</code> 与 5 个原子组件，迁移 13 个工具页</li>
+        <li>替换 ApiStudio 等 22 处原生弹窗</li>
+        <li>统一 <code>ToolCard</code>，补齐收藏/来源/版本/详情</li>
+        <li>接入 <code>HelpDrawer</code>，消除假按钮</li>
+      </ul>
+    </div>
+    <div class="phase">
+      <div class="kicker">Phase 3 · 体验打磨</div>
+      <h3>效率与弹性</h3>
+      <ul>
+        <li>字号下限提到 12px，增加界面缩放偏好</li>
+        <li>1100–1280px 紧凑断点与侧栏自动折叠</li>
+        <li>⌘K 搜索补全 ↑↓ 键盘导航与 ARIA 语义</li>
+        <li>首页补齐工作流/创建工具/自定义常用工具入口，统一品牌称呼</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">08</span>验收清单</h2>
+  <div class="card">
+    <ul>
+      <li>浅/深主题下切换全部 13 个工具页与首页、工具中心、设置弹窗，无高亮白线、白块或不可读文字。</li>
+      <li>纯键盘（Tab / Shift+Tab / Enter / Esc / ⌘K + ↑↓）可完成「搜索工具 → 打开 → 配置 → 执行」，焦点始终可见。</li>
+      <li>所有正文与辅助文字对比度 ≥ 4.5:1，非文字图标与控件边界 ≥ 3:1。</li>
+      <li>全站无 <code>window.confirm/alert/prompt</code>，无点击无响应的帮助按钮。</li>
+      <li>任意 1100×720 至 1920×1080 窗口尺寸下无横向滚动条，主要操作按钮始终可见。</li>
+    </ul>
+  </div>
+</section>
+
+<footer>TidyDesk UI Design Review · 由像素君（UI Designer）出具 · 2026-12-30</footer>
+</div>
+</body>
+</html>

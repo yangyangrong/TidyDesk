@@ -177,12 +177,12 @@ const methodTone = (m: string) => m.toLowerCase();
 .context-menu { position: absolute; right: 0; top: 22px; z-index: 30; min-width: 130px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(20,40,80,.14); padding: 4px; }
 .context-menu button { display: flex; align-items: center; gap: 7px; width: 100%; border: 0; background: transparent; color: var(--ink); font-size: 10px; padding: 7px 8px; border-radius: 5px; cursor: pointer; text-align: left; }
 .context-menu button:hover { background: var(--soft); }
-.context-menu button.danger { color: #c0563a; }
+.context-menu button.danger { color: var(--status-danger-fg); }
 .method-tag { font-size: 8px; font-weight: 700; padding: 1px 4px; border-radius: 3px; background: var(--soft); color: var(--muted); min-width: 34px; text-align: center; }
-.method-tag.get { color: #2f855a; }
-.method-tag.post { color: #4179d1; }
-.method-tag.put, .method-tag.patch { color: #b9762f; }
-.method-tag.delete { color: #c0453a; }
+.method-tag.get { color: var(--status-success-fg); }
+.method-tag.post { color: var(--accent); }
+.method-tag.put, .method-tag.patch { color: var(--status-warning-fg); }
+.method-tag.delete { color: var(--status-danger-fg); }
 .tree-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 30px 12px; color: var(--muted); font-size: 10px; text-align: center; }
 .tree-empty button { border: 1px solid var(--line); background: var(--surface); color: var(--brand); font-size: 10px; padding: 6px 12px; border-radius: 6px; cursor: pointer; }
 .tree-footer { display: flex; flex-direction: column; gap: 2px; padding: 8px; border-top: 1px solid var(--line); }

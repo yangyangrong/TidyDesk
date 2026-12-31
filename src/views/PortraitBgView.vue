@@ -485,7 +485,7 @@ onBeforeUnmount(() => {
 
 .image-row.active {
   outline: none;
-  background: var(--soft, #eaf2ff)
+  background: var(--soft)
 }
 
 .image-row.bad {
@@ -497,7 +497,7 @@ onBeforeUnmount(() => {
   height: 34px;
   object-fit: cover;
   border-radius: 6px;
-  background: #e8ecf5;
+  background: var(--bg-subtle);
   flex: 0 0 auto
 }
 
@@ -511,13 +511,13 @@ onBeforeUnmount(() => {
   place-items: center;
   padding: 0;
   border: 0;
-  color: #e05a5a;
+  color: var(--status-danger-fg);
   background: transparent;
   transition: all .15s
 }
 
 .image-remove:hover:not(:disabled) {
-  color: #c53535;
+  color: var(--status-danger-fg);
   background: rgba(224, 90, 90, .1);
   border-radius: 6px
 }
@@ -528,13 +528,13 @@ onBeforeUnmount(() => {
 }
 
 .inline-value {
-  color: var(--accent, #6d8cff);
+  color: var(--accent);
   margin-left: 4px
 }
 
 .range {
   width: 100%;
-  accent-color: var(--accent, #6d8cff)
+  accent-color: var(--accent)
 }
 
 .hint {
@@ -558,22 +558,22 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   padding: 7px 12px;
-  border: 1px solid var(--border, #dde3ef);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface, #fff);
-  color: var(--ink, #23304a);
+  background: var(--surface);
+  color: var(--ink);
   font-size: 12px;
   cursor: pointer
 }
 
 .bg-preset:hover {
-  border-color: var(--accent, #6d8cff)
+  border-color: var(--accent)
 }
 
 .bg-preset.chosen {
-  border-color: var(--accent, #6d8cff);
-  background: var(--soft, #eaf2ff);
-  color: var(--accent, #6d8cff)
+  border-color: var(--accent);
+  background: var(--soft);
+  color: var(--accent)
 }
 
 .bg-custom {
@@ -581,24 +581,24 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  border: 1px solid var(--border, #dde3ef);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface, #fff);
-  color: var(--ink, #23304a);
+  background: var(--surface);
+  color: var(--ink);
   font-size: 12px;
   cursor: pointer
 }
 
 .bg-custom.chosen {
-  border-color: var(--accent, #6d8cff);
-  background: var(--soft, #eaf2ff)
+  border-color: var(--accent);
+  background: var(--soft)
 }
 
 .bg-custom input[type=color] {
   width: 30px;
   height: 24px;
   padding: 1px;
-  border: 1px solid var(--border, #dde3ef);
+  border: 1px solid var(--border);
   border-radius: 6px;
   background: transparent
 }
@@ -618,7 +618,7 @@ onBeforeUnmount(() => {
   gap: 5px;
   font-size: 11px;
   padding: 5px 10px;
-  border: 1px solid var(--border, #dde3ef);
+  border: 1px solid var(--border);
   border-radius: 7px;
   background: transparent;
   cursor: pointer;
@@ -637,7 +637,7 @@ onBeforeUnmount(() => {
   gap: 16px;
   flex-wrap: wrap;
   font-size: 11px;
-  color: var(--muted, #889);
+  color: var(--muted);
   margin: -2px 0 10px
 }
 
@@ -653,7 +653,7 @@ onBeforeUnmount(() => {
   gap: 10px;
   align-items: center;
   padding: 14px;
-  border: 1px solid var(--border, #dde3ef);
+  border: 1px solid var(--border);
   border-radius: 12px;
   margin-bottom: 10px
 }
@@ -673,7 +673,7 @@ onBeforeUnmount(() => {
 .compare-image {
   height: 170px;
   border-radius: 9px;
-  background: repeating-conic-gradient(#edf0f6 0% 25%, #fff 0% 50%) 50%/16px 16px;
+  background: repeating-conic-gradient(var(--bg-subtle) 0% 25%, var(--surface) 0% 50%) 50%/16px 16px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -748,7 +748,7 @@ onBeforeUnmount(() => {
   margin-top: 8px;
   font-size: 11px;
   padding: 5px 10px;
-  border: 1px solid var(--border, #dde3ef);
+  border: 1px solid var(--border);
   border-radius: 7px;
   background: transparent;
   cursor: pointer
@@ -761,8 +761,8 @@ onBeforeUnmount(() => {
   padding: 9px 16px;
   border: 0;
   border-radius: 9px;
-  background: var(--accent, #3478f6);
-  color: #fff;
+  background: var(--brand);
+  color: var(--on-brand);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -790,7 +790,7 @@ onBeforeUnmount(() => {
 }
 
 .zoom-panel {
-  background: var(--surface, #fff);
+  background: var(--surface);
   border-radius: 14px;
   max-width: min(92vw, 1100px);
   max-height: 90vh;
@@ -805,7 +805,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   padding: 12px 16px;
-  border-bottom: 1px solid var(--border, #dde3ef)
+  border-bottom: 1px solid var(--border)
 }
 
 .zoom-head b {
@@ -816,7 +816,7 @@ onBeforeUnmount(() => {
   border: 0;
   background: transparent;
   cursor: pointer;
-  color: var(--muted, #889);
+  color: var(--muted);
   padding: 4px;
   border-radius: 6px;
   display: grid;
@@ -824,7 +824,7 @@ onBeforeUnmount(() => {
 }
 
 .zoom-head button:hover {
-  background: var(--soft, #eaf2ff)
+  background: var(--soft)
 }
 
 .zoom-panel img {
@@ -833,7 +833,7 @@ onBeforeUnmount(() => {
   object-fit: contain;
   display: block;
   margin: 0 auto;
-  background: repeating-conic-gradient(#edf0f6 0% 25%, #fff 0% 50%) 50%/16px 16px
+  background: repeating-conic-gradient(var(--bg-subtle) 0% 25%, var(--surface) 0% 50%) 50%/16px 16px
 }
 
 .zoom-panel small {

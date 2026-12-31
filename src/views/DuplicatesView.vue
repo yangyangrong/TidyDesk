@@ -468,7 +468,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   padding: 40px 0;
-  color: #67a07e
+  color: var(--status-success-fg)
 }
 
 .no-dups b {
@@ -504,7 +504,7 @@ onBeforeUnmount(() => {
 
 .group-head b {
   font-size: 11px;
-  color: #4179d1
+  color: var(--accent)
 }
 
 .group-head span {
@@ -525,7 +525,7 @@ onBeforeUnmount(() => {
 }
 
 .dup-file > input[type=checkbox] {
-  accent-color: #3478f6;
+  accent-color: var(--brand);
   flex: 0 0 auto
 }
 
@@ -576,8 +576,8 @@ onBeforeUnmount(() => {
   border: 0;
   border-radius: 6px;
   padding: 4px 7px;
-  background: #67a07e;
-  color: #fff;
+  background: var(--status-success-solid);
+  color: var(--on-brand);
   font-size: 9px;
   flex: 0 0 auto
 }
@@ -594,8 +594,8 @@ onBeforeUnmount(() => {
 }
 
 .set-keep:hover {
-  color: #4179d1;
-  border-color: #4179d1
+  color: var(--accent);
+  border-color: var(--accent)
 }
 
 .dup-actions {
@@ -624,7 +624,7 @@ onBeforeUnmount(() => {
 }
 
 .run-button.danger {
-  background: #e05a5a;
-  border-color: #e05a5a
+  background: var(--status-danger-fg);
+  border-color: var(--status-danger-fg)
 }
 </style>

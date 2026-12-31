@@ -462,7 +462,7 @@ onBeforeUnmount(() => unlisten?.());
 }
 
 .scan-options input {
-  accent-color: #3478f6
+  accent-color: var(--brand)
 }
 
 .type-legend {
@@ -476,7 +476,7 @@ onBeforeUnmount(() => unlisten?.());
   padding: 4px 9px;
   border-radius: 6px;
   background: var(--soft);
-  color: #4179d1;
+  color: var(--accent);
   font-size: 10px
 }
 
@@ -509,13 +509,13 @@ onBeforeUnmount(() => unlisten?.());
 
 .custom-rule-row input:focus {
   outline: none;
-  border-color: #4179d1
+  border-color: var(--accent)
 }
 
 .remove-rule {
   border: 0;
   background: transparent;
-  color: #e05a5a;
+  color: var(--status-danger-fg);
   cursor: pointer;
   padding: 5px;
   display: grid;
@@ -548,7 +548,7 @@ onBeforeUnmount(() => unlisten?.());
 }
 
 .organize-stats .warn b {
-  color: #e08a3c
+  color: var(--status-warning-fg)
 }
 
 .report-link {

@@ -447,7 +447,7 @@ onBeforeUnmount(() => {
 
 .mode-tabs button.active {
   background: var(--surface);
-  color: #4179d1;
+  color: var(--accent);
   font-weight: 700;
   box-shadow: 0 1px 4px rgba(20, 40, 80, .08)
 }
@@ -472,7 +472,7 @@ onBeforeUnmount(() => {
 }
 
 .picked-row svg {
-  color: #4179d1;
+  color: var(--accent);
   flex: 0 0 auto
 }
 
@@ -494,7 +494,7 @@ onBeforeUnmount(() => {
 }
 
 .picked-row button:hover {
-  color: #e05a5a;
+  color: var(--status-danger-fg);
   background: var(--soft)
 }
 
@@ -516,7 +516,7 @@ onBeforeUnmount(() => {
   gap: 6px;
   margin-top: 8px;
   font-size: 10px;
-  color: #b9762f;
+  color: var(--status-warning-fg);
   background: rgba(224, 160, 90, .1);
   padding: 8px 10px;
   border-radius: 7px
@@ -571,12 +571,12 @@ onBeforeUnmount(() => {
 }
 
 .strategy-trigger:hover {
-  border-color: #c9d8f5
+  border-color: var(--line-brand)
 }
 
 .strategy-trigger.open {
-  border-color: #4179d1;
-  box-shadow: 0 0 0 3px #3478f614
+  border-color: var(--accent);
+  box-shadow: var(--shadow-ring)
 }
 
 .strategy-caret {
@@ -599,7 +599,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface);
-  box-shadow: 0 12px 28px #1b2a4826
+  box-shadow: var(--shadow-card)
 }
 
 .strategy-menu button {
@@ -622,7 +622,7 @@ onBeforeUnmount(() => {
 }
 
 .strategy-menu button.chosen {
-  color: #4179d1
+  color: var(--accent)
 }
 
 .strategy-menu button > span {
@@ -644,7 +644,7 @@ onBeforeUnmount(() => {
 
 .strategy-check {
   flex: 0 0 auto;
-  color: #4179d1
+  color: var(--accent)
 }
 
 .dir-input-row {
@@ -668,8 +668,8 @@ onBeforeUnmount(() => {
 }
 
 .dir-pick:hover {
-  color: #4179d1;
-  border-color: #4179d1
+  color: var(--accent);
+  border-color: var(--accent)
 }
 
 .organize-stats {
@@ -692,7 +692,7 @@ onBeforeUnmount(() => {
 
 .organize-stats b {
   font-size: 16px;
-  color: #4179d1
+  color: var(--accent)
 }
 
 .organize-stats span {
@@ -748,7 +748,7 @@ onBeforeUnmount(() => {
 }
 
 .removed-head {
-  color: #b9762f
+  color: var(--status-warning-fg)
 }
 
 .line-list {
@@ -776,14 +776,14 @@ onBeforeUnmount(() => {
 }
 
 .line-no {
-  color: #4179d1;
+  color: var(--accent);
   font-weight: 700;
   flex: 0 0 30px;
   text-align: right
 }
 
 .line-list.removed .line-no {
-  color: #b9762f
+  color: var(--status-warning-fg)
 }
 
 .line-text {
@@ -818,7 +818,7 @@ onBeforeUnmount(() => {
 
 .warn-line.paste-warn {
   background: rgba(224, 160, 90, .1);
-  color: #b9762f
+  color: var(--status-warning-fg)
 }
 
 .clear-link {
@@ -833,6 +833,6 @@ onBeforeUnmount(() => {
 }
 
 .clear-link:hover {
-  color: #e05a5a
+  color: var(--status-danger-fg)
 }
 </style>
